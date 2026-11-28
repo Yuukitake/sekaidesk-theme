@@ -481,7 +481,7 @@ Item {
                         id: modPillTxt
                         anchors.centerIn: parent
                         text: modStylePill.modelData.lbl
-                        font.family: "Segoe UI"; font.pixelSize: 9.5; font.weight: modStylePill.activePill ? Font.Bold : Font.DemiBold
+                        font.family: "Segoe UI"; font.pixelSize: 10; font.weight: modStylePill.activePill ? Font.Bold : Font.DemiBold
                         color: modStylePill.activePill ? m3Root.colOnPrimary : m3Root.colOnLayer0
                     }
                     MouseArea {
@@ -502,7 +502,7 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     text: modRoot.use24h ? "24H" : "12H"
-                    font.family: "Segoe UI"; font.pixelSize: 9.5; font.weight: Font.Bold
+                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
                     color: modFmtMa.containsMouse ? m3Root.colOnPrimary : m3Root.colOnLayer0
                 }
                 MouseArea {
@@ -520,7 +520,7 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     text: "Glass"
-                    font.family: "Segoe UI"; font.pixelSize: 9.5; font.weight: Font.DemiBold
+                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.DemiBold
                     color: modRoot.glassMode ? m3Root.colPrimary : m3Root.colOnLayer1
                 }
                 MouseArea {
