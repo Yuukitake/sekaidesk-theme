@@ -24,15 +24,16 @@ PanelWindow {
     visible: m3Root.dockMenuOpen || popK > 0.01
     readonly property int targetW: 236
     readonly property int targetH: isRunning ? 268 : 186
+    readonly property int edgeOffset: m3Root.unifiedBarDock ? (m3Root.barThickness + 10) : 84
     readonly property int targetX: m3Root.dockEdge === "left"
-        ? 84
+        ? edgeOffset
         : (m3Root.dockEdge === "right"
-           ? Math.max(12, m3Root.sw - targetW - 84)
+           ? Math.max(12, m3Root.sw - targetW - edgeOffset)
            : Math.max(12, Math.min(m3Root.sw - targetW - 12, m3Root.dockMenuAnchorX - Math.round(targetW * 0.5))))
     readonly property int targetY: m3Root.dockEdge === "top"
-        ? 86
+        ? edgeOffset
         : (m3Root.dockEdge === "bottom"
-           ? Math.max(48, m3Root.sh - targetH - 88)
+           ? Math.max(48, m3Root.sh - targetH - edgeOffset)
            : Math.max(48, Math.min(m3Root.sh - targetH - 16, m3Root.dockMenuAnchorY - Math.round(targetH * 0.5))))
 
     function syncGeo() { setPanelGeometry(targetX, targetY, targetW, targetH) }

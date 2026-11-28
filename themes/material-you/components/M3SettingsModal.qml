@@ -234,6 +234,38 @@ PanelWindow {
                     width: parent.width
                     spacing: 12
 
+                    Rectangle {
+                        visible: m3Root.unifiedBarDock
+                        width: parent.width; height: 48; radius: 16
+                        color: m3Root.colPrimaryContainer
+                        border.width: 1; border.color: m3Root.colPrimary
+
+                        Row {
+                            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 10
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                font.family: m3Root.iconFontName; font.pixelSize: 18
+                                text: m3Root.hasSymbols ? "dock_to_left" : "✦"
+                                color: m3Root.colPrimary
+                            }
+                            Column {
+                                width: parent.width - 30; anchors.verticalCenter: parent.verticalCenter; spacing: 1
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    text: "Unified Mode Active (Bar + Dock merged on " + m3Root.barEdge.toUpperCase() + ")"
+                                    font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                                    color: m3Root.colOnPrimaryContainer
+                                }
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    text: "Move either bar to a different edge to separate them"
+                                    font.family: "Segoe UI"; font.pixelSize: 10
+                                    color: m3Root.colOnPrimaryContainer; opacity: 0.78
+                                }
+                            }
+                        }
+                    }
+
                     // =========================================================
                     // SECTION 1: Status Bar (4-Way Teleport + Auto-Hide)
                     // =========================================================
@@ -341,7 +373,11 @@ PanelWindow {
                                 MouseArea {
                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                     onClicked: Qt.callLater(() => {
-                                        if (m3Root.themeHub) m3Root.themeHub.setBarAutoHide(!m3Root.barAutoHide)
+                                        if (!m3Root.themeHub) return
+                                        const nextAh = !m3Root.barAutoHide
+                                        m3Root.themeHub.setBarAutoHide(nextAh)
+                                        if (m3Root.unifiedBarDock)
+                                            m3Root.themeHub.setDockAutoHide(nextAh)
                                     })
                                 }
                             }
@@ -455,7 +491,11 @@ PanelWindow {
                                 MouseArea {
                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                     onClicked: Qt.callLater(() => {
-                                        if (m3Root.themeHub) m3Root.themeHub.setDockAutoHide(!m3Root.themeHub.dockAutoHide)
+                                        if (!m3Root.themeHub) return
+                                        const nextAh = !m3Root.themeHub.dockAutoHide
+                                        m3Root.themeHub.setDockAutoHide(nextAh)
+                                        if (m3Root.unifiedBarDock)
+                                            m3Root.themeHub.setBarAutoHide(nextAh)
                                     })
                                 }
                             }

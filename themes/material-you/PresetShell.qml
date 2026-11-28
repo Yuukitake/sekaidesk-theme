@@ -598,7 +598,8 @@ Item {
     readonly property bool barAutoHide: themeHub ? themeHub.barAutoHide : false
     readonly property string dockEdge: themeHub ? themeHub.dockEdge : "bottom"
     readonly property bool dockVertical: dockEdge === "left" || dockEdge === "right"
-    readonly property int barThickness: barVertical ? 46 : 40
+    readonly property bool unifiedBarDock: barEdge === dockEdge
+    readonly property int barThickness: unifiedBarDock ? (barVertical ? 58 : 54) : (barVertical ? 46 : 40)
     readonly property bool dockPinned: themeHub ? !themeHub.dockAutoHide : true
     readonly property bool mediaAutoHide: {
         const _r = prefsRev
@@ -1120,7 +1121,8 @@ Item {
         readonly property bool isBot: edge === "bottom"
         readonly property bool isLeft: edge === "left"
         readonly property bool isRight: edge === "right"
-        readonly property int thick: isVert ? 46 : 40
+        readonly property bool unified: m3Root.unifiedBarDock
+        readonly property int thick: unified ? (isVert ? 58 : 54) : (isVert ? 46 : 40)
 
         readonly property int targetX: isRight ? Math.max(0, m3Root.sw - thick) : 0
         readonly property int targetY: isBot ? Math.max(0, m3Root.sh - thick) : 0
@@ -1133,7 +1135,7 @@ Item {
         readonly property bool barEdgeHovered: isBot ? WindowTracker.bottomEdgeHovered
             : (isLeft ? WindowTracker.leftEdgeHovered
                 : (isRight ? WindowTracker.rightEdgeHovered : WindowTracker.topEdgeHovered))
-        readonly property bool anyBarPopupOpen: m3Root.sidebarOpen || m3Root.weatherPopupOpen || m3Root.calendarPopupOpen || m3Root.wallpaperPickerOpen || m3Root.mediaPopupOpen || m3Root.clipboardPopupOpen || m3Root.trayPopupOpen || m3Root.presetStoreOpen || m3Root.settingsModalOpen
+        readonly property bool anyBarPopupOpen: m3Root.sidebarOpen || m3Root.weatherPopupOpen || m3Root.calendarPopupOpen || m3Root.wallpaperPickerOpen || m3Root.mediaPopupOpen || m3Root.clipboardPopupOpen || m3Root.trayPopupOpen || m3Root.presetStoreOpen || m3Root.settingsModalOpen || m3Root.launcherOpen || m3Root.dockMenuOpen
         readonly property bool barShouldHide: m3Root.fullscreenActive
             || (m3Root.barAutoHide
                 && barEdgeOverlap
@@ -1147,7 +1149,7 @@ Item {
             NumberAnimation { duration: 220; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
         }
 
-        readonly property bool barSolid: WindowTracker.desktopOccluded || barEdgeOverlap
+        readonly property bool barSolid: WindowTracker.desktopOccluded || barEdgeOverlap || unified
         property real solidK: barSolid ? 1.0 : 0.0
         Behavior on solidK {
             NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
@@ -1156,6 +1158,7 @@ Item {
         function syncGeo() { setPanelGeometry(targetX, targetY, targetW, targetH) }
 
         visible: !m3Root.fullscreenActive && (!barShouldHide || barHideK < 0.99 || barEdgeHovered)
+        acceptFileDrops: unified
         x: targetX; y: targetY; width: targetW; height: targetH
         reserveTopBar: !m3Root.barAutoHide && !m3Root.fullscreenActive
         reserveEdge: edge
@@ -1163,6 +1166,13 @@ Item {
         clickThrough: m3Root.fullscreenActive || barHideK > 0.85
         blurBehind: false
         color: "transparent"
+
+        onFilesDropped: files => {
+            if (!m3BarWin.unified)
+                return
+            const list = files
+            Qt.callLater(() => AppLauncher.pinDroppedFiles(list))
+        }
 
         Component.onCompleted: syncGeo()
         onTargetXChanged: syncGeo()
@@ -1208,7 +1218,7 @@ Item {
             // =================================================================
             Item {
                 anchors.fill: parent
-                visible: !m3BarWin.isVert
+                visible: !m3BarWin.isVert && !m3BarWin.unified
 
                 // Left Module Cluster: Wi-Fi + BT + Mute + Active App
                 Rectangle {
@@ -1491,7 +1501,7 @@ Item {
             // =================================================================
             Item {
                 anchors.fill: parent
-                visible: m3BarWin.isVert
+                visible: m3BarWin.isVert && !m3BarWin.unified
 
                 // Top Vertical Pill: Wi-Fi + BT + Mute + Weather
                 Rectangle {
@@ -1658,6 +1668,444 @@ Item {
                             Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? "tune" : "☰"; color: (m3Root.sidebarOpen || m3BarVertQpMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
                             MouseArea { id: m3BarVertQpMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleQuickPanel(false)) }
                         }
+                    }
+                }
+            }
+
+            // =================================================================
+            // UNIFIED HORIZONTAL MODE (Bar + Dock Merged on Top / Bottom!)
+            // =================================================================
+            Item {
+                anchors.fill: parent
+                visible: m3BarWin.unified && !m3BarWin.isVert
+
+                // Left Cluster: Apps Drawer + Unified Pin + Wifi/BT/Vol + Weather
+                Row {
+                    id: m3UniHLeftRow
+                    anchors.left: parent.left; anchors.leftMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+
+                    Rectangle {
+                        width: 36; height: 36; radius: 18; anchors.verticalCenter: parent.verticalCenter
+                        color: (m3Root.launcherOpen || m3UniHAppsBtnMa.containsMouse) ? m3Root.colPrimary : m3Root.colPrimaryContainer
+                        Text {
+                            anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 19
+                            text: m3Root.hasSymbols ? "apps" : "⊞"
+                            color: (m3Root.launcherOpen || m3UniHAppsBtnMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colPrimary
+                        }
+                        MouseArea { id: m3UniHAppsBtnMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleLauncher(false)) }
+                    }
+
+                    Rectangle {
+                        width: 30; height: 30; radius: 15; anchors.verticalCenter: parent.verticalCenter
+                        color: m3UniHPinMa.containsMouse ? m3Root.colPrimary : (!m3Root.barAutoHide ? m3Root.colPrimaryContainer : m3Root.colSurfaceVariant)
+                        Text {
+                            anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 15
+                            text: m3Root.hasSymbols ? "keep" : "📌"
+                            color: m3UniHPinMa.containsMouse ? m3Root.colOnPrimary : (!m3Root.barAutoHide ? m3Root.colPrimary : m3Root.colOnLayer1)
+                        }
+                        MouseArea {
+                            id: m3UniHPinMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: Qt.callLater(() => {
+                                const nextAh = !m3Root.barAutoHide
+                                if (m3Root.themeHub) {
+                                    m3Root.themeHub.setBarAutoHide(nextAh)
+                                    m3Root.themeHub.setDockAutoHide(nextAh)
+                                }
+                            })
+                        }
+                    }
+
+                    Rectangle {
+                        height: 32; width: m3UniHSysRow.implicitWidth + 16; radius: 16
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: m3Root.colLayer1; border.width: 1; border.color: m3Root.colLayer0Border
+                        Row {
+                            id: m3UniHSysRow; anchors.centerIn: parent; spacing: 8
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 15
+                                text: m3Root.hasSymbols ? (SystemControl.wifiEnabled ? "wifi" : "wifi_off") : "📶"
+                                color: SystemControl.wifiEnabled ? m3Root.colOnLayer0 : m3Root.colOnLayer1
+                                MouseArea { id: m3UniHWifiMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => { if (m3Root.toggleSidebarView("wifi")) SystemControl.refreshWifi() }) }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 15
+                                text: m3Root.hasSymbols ? (SystemControl.bluetoothEnabled ? "bluetooth" : "bluetooth_disabled") : "ᛒ"
+                                color: SystemControl.bluetoothEnabled ? m3Root.colPrimary : m3Root.colOnLayer1
+                                MouseArea { id: m3UniHBtMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => { if (m3Root.toggleSidebarView("bt")) SystemControl.refreshBluetooth() }) }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 15
+                                text: m3Root.hasSymbols ? (AudioService.masterMuted ? "volume_off" : "volume_up") : "🔊"
+                                color: AudioService.masterMuted ? "#FFB4AB" : m3Root.colOnLayer0
+                                MouseArea { id: m3UniHVolMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => AudioService.toggleMasterMute()) }
+                            }
+                            Rectangle { width: 1; height: 14; anchors.verticalCenter: parent.verticalCenter; color: m3Root.colLayer0Border }
+                            Row {
+                                anchors.verticalCenter: parent.verticalCenter; spacing: 4
+                                Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? m3Root.wmoSymbol(WeatherService.weatherCode) : "☁"; color: m3Root.colPrimary }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: WeatherService.ready ? (WeatherService.temperature + "°") : "--°"; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: m3Root.colOnLayer0 }
+                                MouseArea { id: m3UniHWthMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleWeatherPopup()) }
+                            }
+                        }
+                    }
+                }
+
+                // Center App Taskbar Row
+                Flickable {
+                    id: m3UniHAppsFlick
+                    anchors.left: m3UniHLeftRow.right; anchors.leftMargin: 14
+                    anchors.right: m3UniHRightRow.left; anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 46
+                    contentWidth: Math.max(width, m3UniHAppsRow.implicitWidth)
+                    contentHeight: height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Row {
+                        id: m3UniHAppsRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Repeater {
+                            model: m3Root.m3DockApps
+                            delegate: Rectangle {
+                                id: m3UniHAppTile
+                                required property var modelData
+                                width: 42; height: 42; radius: 13
+                                color: m3UniHAppMa.containsMouse ? m3Root.colLayer2 : (modelData.active ? m3Root.colPrimaryContainer : "transparent")
+                                border.width: modelData.active ? 1 : 0
+                                border.color: Qt.rgba(m3Root.colPrimary.r, m3Root.colPrimary.g, m3Root.colPrimary.b, 0.55)
+
+                                Image {
+                                    anchors.centerIn: parent
+                                    width: 28; height: 28
+                                    asynchronous: true; cache: true; smooth: true; mipmap: true
+                                    sourceSize: Qt.size(64, 64)
+                                    fillMode: Image.PreserveAspectFit
+                                    source: modelData.target ? ("image://winicon/" + encodeURIComponent(modelData.target)) : ""
+                                }
+
+                                Rectangle {
+                                    visible: !!modelData.running
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.bottom; anchors.bottomMargin: 2
+                                    width: modelData.active ? 14 : 6; height: 3; radius: 1.5
+                                    color: modelData.active ? m3Root.colPrimary : m3Root.colOnLayer1
+                                }
+
+                                MouseArea {
+                                    id: m3UniHAppMa
+                                    anchors.fill: parent; hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: mouse => {
+                                        if (mouse.button === Qt.RightButton) {
+                                            const snap = {
+                                                name: modelData.name || modelData.target || "App",
+                                                target: modelData.target || "",
+                                                args: modelData.args || "",
+                                                pinned: !!modelData.pinned,
+                                                running: !!modelData.running,
+                                                active: !!modelData.active
+                                            }
+                                            const pt = m3UniHAppTile.mapToItem(m3BarWin.contentItem, m3UniHAppTile.width * 0.5, m3UniHAppTile.height * 0.5)
+                                            Qt.callLater(() => m3Root.openDockMenu(snap, m3BarWin.targetX + Math.round(pt.x), m3BarWin.targetY + Math.round(pt.y)))
+                                        } else {
+                                            const tgt = modelData.target || ""; const args = modelData.args || ""
+                                            const run = !!modelData.running
+                                            Qt.callLater(() => {
+                                                if (run) WindowTracker.activateOrToggle(tgt)
+                                                else AppLauncher.launch(tgt, args)
+                                            })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Right Cluster: Workspace + Tray + Media + Clipboard + Wallpaper + Widgets + Settings + Clock + Control Center
+                Row {
+                    id: m3UniHRightRow
+                    anchors.right: parent.right; anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+
+                    Rectangle {
+                        height: 28; width: m3UniHMediaRow.implicitWidth + 14; radius: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: (m3Root.mediaPopupOpen || m3UniHMediaMa.containsMouse) ? m3Root.colPrimaryContainer : m3Root.colSurfaceVariant
+                        Row {
+                            id: m3UniHMediaRow; anchors.centerIn: parent; spacing: 4
+                            Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 13; text: m3Root.hasSymbols ? (MediaService.hasSession && MediaService.isPlaying ? "pause" : "music_note") : "♪"; color: m3Root.colPrimary }
+                            Text { anchors.verticalCenter: parent.verticalCenter; width: Math.min(96, implicitWidth); elide: Text.ElideRight; text: (MediaService.hasSession && MediaService.title !== "") ? MediaService.title : "Media"; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.DemiBold; color: m3Root.colOnLayer0 }
+                        }
+                        MouseArea { id: m3UniHMediaMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleMediaPopup()) }
+                    }
+
+                    Rectangle {
+                        height: 28
+                        width: (TrayService.items && TrayService.items.length > 0) ? (m3UniHTrayRow.implicitWidth + 12) : 28
+                        radius: 14; anchors.verticalCenter: parent.verticalCenter
+                        color: (m3Root.trayPopupOpen || m3UniHTrayMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Row {
+                            id: m3UniHTrayRow; anchors.centerIn: parent; spacing: 3
+                            Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? (m3Root.trayPopupOpen ? "keyboard_arrow_up" : "keyboard_arrow_down") : "▾"; color: (m3Root.trayPopupOpen || m3UniHTrayMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                            Text { visible: !!(TrayService.items && TrayService.items.length > 0); anchors.verticalCenter: parent.verticalCenter; text: TrayService.items ? String(TrayService.items.length) : "0"; font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold; color: (m3Root.trayPopupOpen || m3UniHTrayMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        }
+                        MouseArea { id: m3UniHTrayMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleTrayPopup()) }
+                    }
+
+                    Rectangle {
+                        width: 28; height: 28; radius: 14; anchors.verticalCenter: parent.verticalCenter
+                        color: (m3Root.clipboardPopupOpen || m3UniHClipMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? "content_paste" : "📋"; color: (m3Root.clipboardPopupOpen || m3UniHClipMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        MouseArea { id: m3UniHClipMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleClipboardPopup()) }
+                    }
+
+                    Rectangle {
+                        width: 28; height: 28; radius: 14; anchors.verticalCenter: parent.verticalCenter
+                        color: (m3Root.wallpaperPickerOpen || m3UniHWpMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? "wallpaper" : "🖼"; color: (m3Root.wallpaperPickerOpen || m3UniHWpMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        MouseArea { id: m3UniHWpMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleWallpaperPicker()) }
+                    }
+
+                    Rectangle {
+                        width: 28; height: 28; radius: 14; anchors.verticalCenter: parent.verticalCenter
+                        color: (m3Root.settingsModalOpen || m3UniHGearMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? "settings" : "⚙"; color: (m3Root.settingsModalOpen || m3UniHGearMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        MouseArea { id: m3UniHGearMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleSettingsModal()) }
+                    }
+
+                    Rectangle {
+                        height: 28; width: m3UniHClkTxt.implicitWidth + 14; radius: 14; anchors.verticalCenter: parent.verticalCenter
+                        color: (m3Root.calendarPopupOpen || m3UniHClkMa.containsMouse) ? m3Root.colPrimaryContainer : m3Root.colLayer1
+                        Text { id: m3UniHClkTxt; anchors.centerIn: parent; text: Qt.formatDateTime(m3Root.nowDate, "hh:mm AP"); font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: m3Root.calendarPopupOpen ? m3Root.colPrimary : m3Root.colOnLayer0 }
+                        MouseArea { id: m3UniHClkMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleCalendarPopup()) }
+                    }
+
+                    Rectangle {
+                        width: 28; height: 28; radius: 14; anchors.verticalCenter: parent.verticalCenter
+                        color: (m3Root.sidebarOpen || m3UniHQpMa.containsMouse) ? m3Root.colPrimary : m3Root.colLayer1
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? "tune" : "☰"; color: (m3Root.sidebarOpen || m3UniHQpMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        MouseArea { id: m3UniHQpMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleQuickPanel(false)) }
+                    }
+                }
+            }
+
+            // =================================================================
+            // UNIFIED VERTICAL UBUNTU RAIL MODE (Bar + Dock Merged on Left / Right!)
+            // =================================================================
+            Item {
+                anchors.fill: parent
+                visible: m3BarWin.unified && m3BarWin.isVert
+
+                // Top Cluster: Apps Button + Pin + Workspaces
+                Column {
+                    id: m3UniVTopCluster
+                    anchors.top: parent.top; anchors.topMargin: 10
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 8
+
+                    Rectangle {
+                        width: 40; height: 40; radius: 14; anchors.horizontalCenter: parent.horizontalCenter
+                        color: (m3Root.launcherOpen || m3UniVAppsBtnMa.containsMouse) ? m3Root.colPrimary : m3Root.colPrimaryContainer
+                        Text {
+                            anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 21
+                            text: m3Root.hasSymbols ? "apps" : "⊞"
+                            color: (m3Root.launcherOpen || m3UniVAppsBtnMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colPrimary
+                        }
+                        MouseArea { id: m3UniVAppsBtnMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleLauncher(false)) }
+                    }
+
+                    Rectangle {
+                        width: 30; height: 30; radius: 15; anchors.horizontalCenter: parent.horizontalCenter
+                        color: m3UniVPinMa.containsMouse ? m3Root.colPrimary : (!m3Root.barAutoHide ? m3Root.colPrimaryContainer : m3Root.colSurfaceVariant)
+                        Text {
+                            anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 15
+                            text: m3Root.hasSymbols ? "keep" : "📌"
+                            color: m3UniVPinMa.containsMouse ? m3Root.colOnPrimary : (!m3Root.barAutoHide ? m3Root.colPrimary : m3Root.colOnLayer1)
+                        }
+                        MouseArea {
+                            id: m3UniVPinMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: Qt.callLater(() => {
+                                const nextAh = !m3Root.barAutoHide
+                                if (m3Root.themeHub) {
+                                    m3Root.themeHub.setBarAutoHide(nextAh)
+                                    m3Root.themeHub.setDockAutoHide(nextAh)
+                                }
+                            })
+                        }
+                    }
+
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter; spacing: 4
+                        Repeater {
+                            model: Math.min(4, Math.max(2, WindowTracker.virtualDesktopCount))
+                            delegate: Rectangle {
+                                required property int index
+                                readonly property bool isAct: index === WindowTracker.currentVirtualDesktop
+                                width: isAct ? 14 : 6; height: 6; radius: 3
+                                color: isAct ? m3Root.colPrimary : Qt.rgba(m3Root.colPrimary.r, m3Root.colPrimary.g, m3Root.colPrimary.b, 0.35)
+                                MouseArea {
+                                    anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onClicked: mouse => {
+                                        if (mouse.button === Qt.RightButton) Qt.callLater(() => WindowTracker.openTaskView())
+                                        else Qt.callLater(() => WindowTracker.switchVirtualDesktop(index))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle { width: 28; height: 1; anchors.horizontalCenter: parent.horizontalCenter; color: m3Root.colLayer0Border }
+                }
+
+                // Center Scrollable Ubuntu App Dock Column
+                Flickable {
+                    id: m3UniVAppsFlick
+                    anchors.top: m3UniVTopCluster.bottom; anchors.topMargin: 8
+                    anchors.bottom: m3UniVBotCluster.top; anchors.bottomMargin: 8
+                    anchors.left: parent.left; anchors.right: parent.right
+                    contentWidth: width
+                    contentHeight: Math.max(height, m3UniVAppsCol.implicitHeight)
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Column {
+                        id: m3UniVAppsCol
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: m3UniVAppsCol.implicitHeight < m3UniVAppsFlick.height ? Math.round((m3UniVAppsFlick.height - m3UniVAppsCol.implicitHeight) * 0.5) : 0
+                        spacing: 6
+
+                        Repeater {
+                            model: m3Root.m3DockApps
+                            delegate: Rectangle {
+                                id: m3UniVAppTile
+                                required property var modelData
+                                width: 44; height: 44; radius: 14
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                color: m3UniVAppMa.containsMouse ? m3Root.colLayer2 : (modelData.active ? m3Root.colPrimaryContainer : "transparent")
+                                border.width: modelData.active ? 1 : 0
+                                border.color: Qt.rgba(m3Root.colPrimary.r, m3Root.colPrimary.g, m3Root.colPrimary.b, 0.55)
+
+                                Image {
+                                    anchors.centerIn: parent
+                                    width: 30; height: 30
+                                    asynchronous: true; cache: true; smooth: true; mipmap: true
+                                    sourceSize: Qt.size(64, 64)
+                                    fillMode: Image.PreserveAspectFit
+                                    source: modelData.target ? ("image://winicon/" + encodeURIComponent(modelData.target)) : ""
+                                }
+
+                                // Outer-edge running pip (Ubuntu dash style)
+                                Rectangle {
+                                    visible: !!modelData.running
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: m3BarWin.isLeft ? parent.left : undefined
+                                    anchors.right: m3BarWin.isRight ? parent.right : undefined
+                                    anchors.leftMargin: 2; anchors.rightMargin: 2
+                                    width: 3; height: modelData.active ? 16 : 6; radius: 2
+                                    color: modelData.active ? m3Root.colPrimary : m3Root.colOnLayer1
+                                }
+
+                                MouseArea {
+                                    id: m3UniVAppMa
+                                    anchors.fill: parent; hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: mouse => {
+                                        if (mouse.button === Qt.RightButton) {
+                                            const snap = {
+                                                name: modelData.name || modelData.target || "App",
+                                                target: modelData.target || "",
+                                                args: modelData.args || "",
+                                                pinned: !!modelData.pinned,
+                                                running: !!modelData.running,
+                                                active: !!modelData.active
+                                            }
+                                            const pt = m3UniVAppTile.mapToItem(m3BarWin.contentItem, m3UniVAppTile.width * 0.5, m3UniVAppTile.height * 0.5)
+                                            Qt.callLater(() => m3Root.openDockMenu(snap, m3BarWin.targetX + Math.round(pt.x), m3BarWin.targetY + Math.round(pt.y)))
+                                        } else {
+                                            const tgt = modelData.target || ""; const args = modelData.args || ""
+                                            const run = !!modelData.running
+                                            Qt.callLater(() => {
+                                                if (run) WindowTracker.activateOrToggle(tgt)
+                                                else AppLauncher.launch(tgt, args)
+                                            })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Status Cluster: Divider + Media + Tray + Clipboard + Wallpaper + Widgets + Settings Gear + Clock + Control Center
+                Column {
+                    id: m3UniVBotCluster
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 10
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 6
+
+                    Rectangle { width: 28; height: 1; anchors.horizontalCenter: parent.horizontalCenter; color: m3Root.colLayer0Border }
+
+                    Rectangle {
+                        width: 30; height: 30; radius: 15; anchors.horizontalCenter: parent.horizontalCenter
+                        color: (m3Root.mediaPopupOpen || m3UniVMediaMa.containsMouse) ? m3Root.colPrimaryContainer : m3Root.colSurfaceVariant
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? (MediaService.hasSession && MediaService.isPlaying ? "pause" : "music_note") : "♪"; color: m3Root.colPrimary }
+                        MouseArea { id: m3UniVMediaMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleMediaPopup()) }
+                    }
+
+                    Rectangle {
+                        width: 30; height: 30; radius: 15; anchors.horizontalCenter: parent.horizontalCenter
+                        color: (m3Root.trayPopupOpen || m3UniVTrayMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 16; text: m3Root.hasSymbols ? (m3Root.trayPopupOpen ? "keyboard_arrow_up" : "keyboard_arrow_down") : "▾"; color: (m3Root.trayPopupOpen || m3UniVTrayMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        MouseArea { id: m3UniVTrayMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleTrayPopup()) }
+                    }
+
+                    Rectangle {
+                        width: 30; height: 30; radius: 15; anchors.horizontalCenter: parent.horizontalCenter
+                        color: (m3Root.clipboardPopupOpen || m3UniVClipMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? "content_paste" : "📋"; color: (m3Root.clipboardPopupOpen || m3UniVClipMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        MouseArea { id: m3UniVClipMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleClipboardPopup()) }
+                    }
+
+                    Rectangle {
+                        width: 30; height: 30; radius: 15; anchors.horizontalCenter: parent.horizontalCenter
+                        color: (m3Root.wallpaperPickerOpen || m3UniVWpMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? "wallpaper" : "🖼"; color: (m3Root.wallpaperPickerOpen || m3UniVWpMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        MouseArea { id: m3UniVWpMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleWallpaperPicker()) }
+                    }
+
+                    Rectangle {
+                        width: 30; height: 30; radius: 15; anchors.horizontalCenter: parent.horizontalCenter
+                        color: (m3Root.settingsModalOpen || m3UniVGearMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? "settings" : "⚙"; color: (m3Root.settingsModalOpen || m3UniVGearMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        MouseArea { id: m3UniVGearMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleSettingsModal()) }
+                    }
+
+                    Rectangle {
+                        width: 36; height: 34; radius: 11; anchors.horizontalCenter: parent.horizontalCenter
+                        color: (m3Root.calendarPopupOpen || m3UniVClkMa.containsMouse) ? m3Root.colPrimaryContainer : "transparent"
+                        Column {
+                            anchors.centerIn: parent; spacing: -2
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(m3Root.nowDate, "HH"); font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Bold; color: m3Root.colPrimary }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(m3Root.nowDate, "mm"); font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Bold; color: m3Root.colOnLayer0 }
+                        }
+                        MouseArea { id: m3UniVClkMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleCalendarPopup()) }
+                    }
+
+                    Rectangle {
+                        width: 30; height: 30; radius: 15; anchors.horizontalCenter: parent.horizontalCenter
+                        color: (m3Root.sidebarOpen || m3UniVQpMa.containsMouse) ? m3Root.colPrimary : m3Root.colLayer1
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? "tune" : "☰"; color: (m3Root.sidebarOpen || m3UniVQpMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        MouseArea { id: m3UniVQpMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleQuickPanel(false)) }
                     }
                 }
             }
@@ -2194,7 +2642,7 @@ Item {
             : (isLeft ? WindowTracker.leftEdgeHovered
                 : (isRight ? WindowTracker.rightEdgeHovered : WindowTracker.bottomEdgeHovered))
 
-        visible: !m3Root.fullscreenActive && (!dockShouldHide || hideProgress < 0.99 || dockEdgeHovered)
+        visible: !m3Root.unifiedBarDock && !m3Root.fullscreenActive && (!dockShouldHide || hideProgress < 0.99 || dockEdgeHovered)
         acceptFileDrops: true
         blurBehind: false
         color: "transparent"
@@ -2240,7 +2688,7 @@ Item {
             NumberAnimation { duration: 240; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
         }
 
-        clickThrough: m3Root.fullscreenActive || hideProgress > 0.85
+        clickThrough: m3Root.unifiedBarDock || m3Root.fullscreenActive || hideProgress > 0.85
 
         function syncGeo() { setPanelGeometry(targetX, targetY, targetW, targetH) }
 
@@ -2322,6 +2770,8 @@ Item {
                     id: m3DockRow
                     anchors.centerIn: parent
                     columns: m3DockWin.isVert ? 1 : 5
+                    horizontalItemAlignment: Grid.AlignHCenter
+                    verticalItemAlignment: Grid.AlignVCenter
                     spacing: 8
 
                     // Pin Auto-Hide Toggle
