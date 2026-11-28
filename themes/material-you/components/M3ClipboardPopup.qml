@@ -9,8 +9,8 @@ PanelWindow {
     visible: m3Root.clipboardPopupOpen
     readonly property int targetW: 368
     readonly property int targetH: 430
-    readonly property int targetX: Math.max(12, m3Root.sw - targetW - 14)
-    readonly property int targetY: 46
+    readonly property int targetX: m3Root.barPopupX(targetW, "right")
+    readonly property int targetY: m3Root.barPopupY(targetH)
 
     function syncGeo() { setPanelGeometry(targetX, targetY, targetW, targetH) }
 

@@ -13,7 +13,7 @@ Item {
 
         function syncGeo() { setPanelGeometry(cornerX, cornerY, 18, 18) }
 
-        visible: !m3Root.fullscreenActive
+        visible: !m3Root.fullscreenActive && m3Root.cornersEnabled
         clickThrough: true
         x: cornerX; y: cornerY; width: 18; height: 18
         blurBehind: false

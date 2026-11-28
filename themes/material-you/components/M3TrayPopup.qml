@@ -11,8 +11,8 @@ PanelWindow {
     readonly property int itemCount: trayList.length
     readonly property int targetW: 304
     readonly property int targetH: Math.max(150, Math.min(440, 96 + Math.max(1, itemCount) * 44))
-    readonly property int targetX: Math.max(12, m3Root.sw - targetW - 14)
-    readonly property int targetY: 46
+    readonly property int targetX: m3Root.barPopupX(targetW, "right")
+    readonly property int targetY: m3Root.barPopupY(targetH)
 
     function syncGeo() { setPanelGeometry(targetX, targetY, targetW, targetH) }
 

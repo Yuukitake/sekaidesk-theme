@@ -10,8 +10,8 @@ PanelWindow {
     visible: m3Root.mediaPopupOpen
     readonly property int targetW: 368
     readonly property int targetH: (MediaService.players || []).length > 1 ? 230 : 196
-    readonly property int targetX: Math.max(12, m3Root.sw - targetW - 14)
-    readonly property int targetY: 46
+    readonly property int targetX: m3Root.barPopupX(targetW, "right")
+    readonly property int targetY: m3Root.barPopupY(targetH)
 
     property real livePos: MediaService.positionSec
 
