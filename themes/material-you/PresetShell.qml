@@ -12,8 +12,10 @@ Item {
     property var themeHub: null
     property bool fullscreenActive: false
     onFullscreenActiveChanged: {
-        if (fullscreenActive)
+        if (fullscreenActive) {
+            widgetEditMode = false
             closeAllPopups()
+        }
     }
     property string presetDirUrl: ""
     property bool quickPanelOpen: false
@@ -72,6 +74,7 @@ Item {
 
     property int widgetResetGen: 0
     property int widgetVisGen: 0
+    property bool widgetEditMode: false
 
     // Configurable World Clock Cities (persisted in ConfigStore)
     property int worldClockEditSlot: 0
@@ -368,9 +371,11 @@ Item {
         for (let i = 0; i < keys.length; ++i) {
             ConfigStore.set("m3.widget." + keys[i] + ".x", -9999)
             ConfigStore.set("m3.widget." + keys[i] + ".y", -9999)
+            ConfigStore.set("m3.widget." + keys[i] + ".scalePct", 100)
             const defVis = (keys[i] !== "calendar" && keys[i] !== "notes" && keys[i] !== "todo")
             ConfigStore.set("m3.widget." + keys[i] + ".visible", defVis)
         }
+        widgetEditMode = false
         widgetResetGen += 1
         widgetVisGen += 1
     }
@@ -546,7 +551,7 @@ Item {
     }
 
     // =========================================================================
-    // Reusable Zero-Lag Draggable Desktop Widget (60fps throttled drag!)
+    // Reusable Zero-Lag Draggable + Resizable Desktop Widget (60fps throttled!)
     // =========================================================================
     component M3DraggableWidget: PanelWindow {
         id: dwWin
@@ -556,15 +561,30 @@ Item {
         required property int baseW
         required property int baseH
 
-        readonly property real k: m3Root.uiScale
+        property int scaleRev: 0
         readonly property int resetToken: m3Root.widgetResetGen
+        readonly property real savedScale: {
+            const _t = resetToken
+            const _r = scaleRev
+            return Math.max(0.55, Math.min(1.85, ConfigStore.intValue("m3.widget." + widgetKey + ".scalePct", 100) / 100.0))
+        }
+        property bool resizingNow: false
+        property real liveScale: 1.0
+        property int liveX: 0
+        property int liveY: 0
+        property double lastResizeMs: 0
+        readonly property real effScale: resizingNow ? liveScale : savedScale
+        readonly property real k: m3Root.uiScale * effScale
+
         readonly property bool isShown: m3Root.isWidgetShown(widgetKey)
         readonly property int savedX: {
             const _t = resetToken
+            const _r = scaleRev
             return ConfigStore.intValue("m3.widget." + widgetKey + ".x", -9999)
         }
         readonly property int savedY: {
             const _t = resetToken
+            const _r = scaleRev
             return ConfigStore.intValue("m3.widget." + widgetKey + ".y", -9999)
         }
         readonly property int targetX: (savedX >= 0 && savedX < m3Root.sw - 40) ? savedX : defaultX
@@ -577,7 +597,7 @@ Item {
         property double lastDragMs: 0
 
         function syncGeo() {
-            if (!draggingNow)
+            if (!draggingNow && !resizingNow)
                 setPanelGeometry(targetX, targetY, targetW, targetH)
         }
 
@@ -634,6 +654,180 @@ Item {
                     if (dwWin.draggingNow) {
                         dwWin.endNativeDrag()
                         dwWin.draggingNow = false
+                    }
+                }
+            }
+        }
+
+        // Unscaled Overlay Chrome for Edit Mode & Smooth 4-Corner Resizing
+        Item {
+            id: dwChromeLayer
+            anchors.fill: parent
+            z: 50
+
+            HoverHandler { id: dwWinHover }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: Math.round(28 * dwWin.k)
+                color: "transparent"
+                border.width: 2
+                border.color: m3Root.colPrimary
+                visible: m3Root.widgetEditMode || dwWin.resizingNow
+            }
+
+            Row {
+                visible: m3Root.widgetEditMode || dwWin.resizingNow
+                anchors.top: parent.top; anchors.right: parent.right
+                anchors.topMargin: 8; anchors.rightMargin: 8
+                spacing: 6
+                z: 5
+
+                Rectangle {
+                    height: 24; width: dwScaleTxt.implicitWidth + 14; radius: 12
+                    color: m3Root.colPrimaryContainer
+                    border.width: 1; border.color: m3Root.colPrimary
+                    Text {
+                        id: dwScaleTxt
+                        anchors.centerIn: parent
+                        text: Math.round(dwWin.effScale * 100) + "%"
+                        font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
+                        color: m3Root.colPrimary
+                    }
+                    MouseArea {
+                        id: dwScalePillMa
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            ConfigStore.set("m3.widget." + dwWin.widgetKey + ".scalePct", 100)
+                            dwWin.scaleRev += 1
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: m3Root.widgetEditMode
+                    width: 24; height: 24; radius: 12
+                    color: m3Root.colLayer0
+                    border.width: 1; border.color: m3Root.colPrimary
+                    Text {
+                        anchors.centerIn: parent
+                        font.family: m3Root.iconFontName; font.pixelSize: 13
+                        text: m3Root.hasSymbols ? "close" : "✕"
+                        color: m3Root.colOnLayer0
+                    }
+                    MouseArea {
+                        id: dwHideWidgetMa
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: Qt.callLater(() => m3Root.setWidgetShown(dwWin.widgetKey, false))
+                    }
+                }
+            }
+
+            Repeater {
+                model: [
+                    { east: false, south: false },
+                    { east: true,  south: false },
+                    { east: false, south: true  },
+                    { east: true,  south: true  }
+                ]
+                delegate: Item {
+                    id: dwCornerGrip
+                    required property var modelData
+                    readonly property bool east: modelData.east
+                    readonly property bool south: modelData.south
+
+                    visible: m3Root.widgetEditMode || dwWin.resizingNow || (east && south && dwWinHover.hovered)
+                    x: east ? Math.max(0, dwChromeLayer.width - 22) : -2
+                    y: south ? Math.max(0, dwChromeLayer.height - 22) : -2
+                    width: 24; height: 24
+                    z: 6
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: (dwCornerMa.containsMouse || dwCornerMa.pressed) ? 16 : 12
+                        height: width
+                        radius: width * 0.5
+                        color: m3Root.colPrimary
+                        border.width: 2; border.color: m3Root.colLayer0
+                        Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                    }
+
+                    MouseArea {
+                        id: dwCornerMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        preventStealing: true
+                        cursorShape: (dwCornerGrip.east === dwCornerGrip.south) ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+
+                        property real startGx: 0
+                        property real startGy: 0
+                        property real startScale: 1.0
+                        property int startX: 0
+                        property int startY: 0
+                        property int startW: 0
+                        property int startH: 0
+
+                        onPressed: mouse => {
+                            const gp = mapToGlobal(mouse.x, mouse.y)
+                            startGx = gp.x
+                            startGy = gp.y
+                            startScale = dwWin.effScale
+                            startX = dwWin.x
+                            startY = dwWin.y
+                            startW = dwWin.width
+                            startH = dwWin.height
+                            dwWin.liveScale = startScale
+                            dwWin.liveX = startX
+                            dwWin.liveY = startY
+                            dwWin.lastResizeMs = Date.now()
+                            dwWin.resizingNow = true
+                        }
+                        onPositionChanged: mouse => {
+                            if (!pressed || !dwWin.resizingNow)
+                                return
+                            const gp = mapToGlobal(mouse.x, mouse.y)
+                            const dx = dwCornerGrip.east ? (gp.x - startGx) : (startGx - gp.x)
+                            const dy = dwCornerGrip.south ? (gp.y - startGy) : (startGy - gp.y)
+                            const ux = Math.max(1, dwWin.baseW * m3Root.uiScale)
+                            const uy = Math.max(1, dwWin.baseH * m3Root.uiScale)
+                            const sx = (startW + dx) / ux
+                            const sy = (startH + dy) / uy
+                            const cand = (Math.abs(dx / Math.max(1, startW)) >= Math.abs(dy / Math.max(1, startH))) ? sx : sy
+                            const clamped = Math.max(0.55, Math.min(1.85, cand))
+                            const nw = Math.round(ux * clamped)
+                            const nh = Math.round(uy * clamped)
+                            let nx = dwCornerGrip.east ? startX : (startX + startW - nw)
+                            let ny = dwCornerGrip.south ? startY : (startY + startH - nh)
+                            nx = Math.max(0, Math.min(Math.max(0, m3Root.sw - nw), nx))
+                            ny = Math.max(44, Math.min(Math.max(44, m3Root.sh - nh), ny))
+                            dwWin.liveScale = clamped
+                            dwWin.liveX = nx
+                            dwWin.liveY = ny
+                            const now = Date.now()
+                            if ((now - dwWin.lastResizeMs) >= 16) {
+                                dwWin.lastResizeMs = now
+                                dwWin.setPanelGeometry(nx, ny, nw, nh)
+                            }
+                        }
+                        function finishCornerResize() {
+                            if (!dwWin.resizingNow)
+                                return
+                            const pct = Math.max(55, Math.min(185, Math.round(dwWin.liveScale * 100)))
+                            ConfigStore.set("m3.widget." + dwWin.widgetKey + ".scalePct", pct)
+                            if (!dwCornerGrip.east || !dwCornerGrip.south) {
+                                ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.liveX)
+                                ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.liveY)
+                            }
+                            dwWin.scaleRev += 1
+                            dwWin.resizingNow = false
+                            dwWin.syncGeo()
+                        }
+                        onReleased: finishCornerResize()
+                        onCanceled: finishCornerResize()
+                        onDoubleClicked: {
+                            ConfigStore.set("m3.widget." + dwWin.widgetKey + ".scalePct", 100)
+                            dwWin.scaleRev += 1
+                        }
                     }
                 }
             }
@@ -2768,8 +2962,56 @@ Item {
                     }
                 }
 
+                Rectangle {
+                    width: parent.width; height: 48; radius: 20
+                    color: m3Root.widgetEditMode ? m3Root.colPrimaryContainer : m3Root.colLayer2
+                    border.width: m3Root.widgetEditMode ? 1.5 : 1
+                    border.color: m3Root.widgetEditMode ? m3Root.colPrimary : m3Root.colLayer0Border
+
+                    Row {
+                        anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 10
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            font.family: m3Root.iconFontName; font.pixelSize: 20
+                            text: m3Root.hasSymbols ? "open_with" : "✥"
+                            color: m3Root.widgetEditMode ? m3Root.colPrimary : m3Root.colOnLayer1
+                        }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter; spacing: 1
+                            Text {
+                                text: "Edit & Resize Mode"
+                                font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Bold
+                                color: m3Root.colOnLayer0
+                            }
+                            Text {
+                                text: "Drag widget corners  \u00B7  2x click = 100%"
+                                font.family: "Segoe UI"; font.pixelSize: 10
+                                color: m3Root.colOnLayer1; opacity: 0.78
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                        width: 44; height: 24; radius: 12
+                        color: m3Root.widgetEditMode ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Rectangle {
+                            width: 18; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter
+                            x: m3Root.widgetEditMode ? 23 : 3
+                            color: m3Root.widgetEditMode ? m3Root.colOnPrimary : m3Root.colLayer0
+                            Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        }
+                    }
+
+                    MouseArea {
+                        id: m3EditModeBannerMa
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: m3Root.widgetEditMode = !m3Root.widgetEditMode
+                    }
+                }
+
                 ListView {
-                    width: parent.width; height: parent.height - 48; spacing: 8; clip: true
+                    width: parent.width; height: parent.height - 108; spacing: 8; clip: true
                     model: [
                         { key: "userCard",     name: "User Card",     sub: "Avatar, uptime, weather quip & quick actions", ic: "account_circle", fb: "👤" },
                         { key: "worldClock",   name: "World Clock",   sub: "Local time & 4 day/night city cards",         ic: "public",         fb: "🌐" },

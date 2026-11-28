@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import SekaiDesk
 
@@ -10,9 +9,8 @@ PanelWindow {
     property real popK: m3Root.launcherOpen ? 1.0 : 0.0
     Behavior on popK {
         NumberAnimation {
-            duration: 220
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1]
+            duration: 150
+            easing.type: Easing.OutCubic
         }
     }
 
@@ -520,7 +518,6 @@ PanelWindow {
     onVisibleChanged: {
         if (visible && m3Root.launcherOpen) {
             openedAt = Date.now()
-            syncGeo()
             focusActivate()
             m3SearchInput.forceActiveFocus()
             launcherFocusTimer.restart()
@@ -528,8 +525,10 @@ PanelWindow {
             launcherFocusTimer.stop()
             launcherFocusRetryTimer.stop()
             searchDebounceTimer.stop()
-            m3SearchInput.text = ""
-            m3Root.launcherQuery = ""
+            if (m3SearchInput.text !== "")
+                m3SearchInput.text = ""
+            if (m3Root.launcherQuery !== "")
+                m3Root.launcherQuery = ""
             gridIndex = -1
             keyNav = false
             openFolderId = ""
@@ -547,13 +546,17 @@ PanelWindow {
 
     Rectangle {
         id: m3LauncherShell
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.topMargin: Math.round((1.0 - m3LauncherWin.popK) * 12)
+        anchors.bottomMargin: -Math.round((1.0 - m3LauncherWin.popK) * 12)
         radius: 34
         color: m3Root.colLayer0
         border.width: 1
         border.color: m3Root.colLayer0Border
         opacity: m3LauncherWin.popK
-        scale: 0.94 + 0.06 * m3LauncherWin.popK
 
         Column {
             anchors.fill: parent
@@ -861,7 +864,7 @@ PanelWindow {
                     bottomMargin: (m3LauncherWin.selectMode && m3LauncherWin.trimmedQuery === "") ? 68 : 6
                     cellWidth: Math.floor(width / 6)
                     cellHeight: 108
-                    cacheBuffer: 420
+                    cacheBuffer: 120
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     model: m3LauncherWin.drawerItems
@@ -922,7 +925,9 @@ PanelWindow {
                                                 color: m3Root.colLayer0; clip: true
                                                 Image {
                                                     anchors.fill: parent; anchors.margins: 1
-                                                    asynchronous: true; cache: true; smooth: true; mipmap: true
+                                                    sourceSize: Qt.size(32, 32)
+                                                    asynchronous: true; cache: true; smooth: true
+                                                    fillMode: Image.PreserveAspectFit
                                                     source: modelData.target ? ("image://winicon/" + encodeURIComponent(modelData.target)) : ""
                                                 }
                                             }
@@ -944,30 +949,17 @@ PanelWindow {
                                         }
                                     }
 
-                                    // Regular App masked icon
-                                    Rectangle {
-                                        id: m3TileIconMask
-                                        anchors.fill: parent; anchors.margins: 4
-                                        radius: 13
-                                        visible: false
-                                        layer.enabled: true
-                                    }
-                                    Item {
-                                        anchors.fill: parent; anchors.margins: 4
+                                    // Regular App batched icon (zero offscreen FBOs)
+                                    Image {
+                                        anchors.centerIn: parent
+                                        width: 38; height: 38
+                                        sourceSize: Qt.size(64, 64)
+                                        asynchronous: true; cache: true; smooth: true
+                                        fillMode: Image.PreserveAspectFit
                                         visible: !m3AppTile.isFolder
-                                        layer.enabled: visible
-                                        layer.effect: MultiEffect {
-                                            maskEnabled: true
-                                            maskSource: m3TileIconMask
-                                        }
-                                        Image {
-                                            anchors.fill: parent
-                                            asynchronous: true; cache: true; smooth: true; mipmap: true
-                                            fillMode: Image.PreserveAspectCrop
-                                            source: (!m3AppTile.isFolder && m3AppTile.modelData.target)
-                                                    ? ("image://winicon/" + encodeURIComponent(m3AppTile.modelData.target))
-                                                    : ""
-                                        }
+                                        source: (!m3AppTile.isFolder && m3AppTile.modelData.target)
+                                                ? ("image://winicon/" + encodeURIComponent(m3AppTile.modelData.target))
+                                                : ""
                                     }
                                 }
 
@@ -1428,20 +1420,13 @@ PanelWindow {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         width: 50; height: 50
                                         Rectangle { anchors.fill: parent; radius: 15; color: m3Root.colLayer2 }
-                                        Rectangle {
-                                            id: m3FldAppMask
-                                            anchors.fill: parent; anchors.margins: 4; radius: 12
-                                            visible: false; layer.enabled: true
-                                        }
-                                        Item {
-                                            anchors.fill: parent; anchors.margins: 4
-                                            layer.enabled: true
-                                            layer.effect: MultiEffect { maskEnabled: true; maskSource: m3FldAppMask }
-                                            Image {
-                                                anchors.fill: parent; asynchronous: true; cache: true; smooth: true; mipmap: true
-                                                fillMode: Image.PreserveAspectCrop
-                                                source: m3FldAppTile.modelData.target ? ("image://winicon/" + encodeURIComponent(m3FldAppTile.modelData.target)) : ""
-                                            }
+                                        Image {
+                                            anchors.centerIn: parent
+                                            width: 36; height: 36
+                                            sourceSize: Qt.size(64, 64)
+                                            asynchronous: true; cache: true; smooth: true
+                                            fillMode: Image.PreserveAspectFit
+                                            source: m3FldAppTile.modelData.target ? ("image://winicon/" + encodeURIComponent(m3FldAppTile.modelData.target)) : ""
                                         }
                                     }
                                     Text {
@@ -1599,7 +1584,7 @@ PanelWindow {
                                 anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 10
                                 Image {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 28; height: 28; asynchronous: true; cache: true; smooth: true
+                                    width: 28; height: 28; sourceSize: Qt.size(48, 48); asynchronous: true; cache: true; smooth: true
                                     source: m3HidRow.modelData.target ? ("image://winicon/" + encodeURIComponent(m3HidRow.modelData.target)) : ""
                                 }
                                 Text {
@@ -1672,7 +1657,7 @@ PanelWindow {
                             Image {
                                 visible: m3LauncherWin.actionTargetItem && m3LauncherWin.actionTargetItem.kind !== "folder"
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 24; height: 24; asynchronous: true; cache: true; smooth: true
+                                width: 24; height: 24; sourceSize: Qt.size(48, 48); asynchronous: true; cache: true; smooth: true
                                 source: (m3LauncherWin.actionTargetItem && m3LauncherWin.actionTargetItem.target)
                                         ? ("image://winicon/" + encodeURIComponent(m3LauncherWin.actionTargetItem.target)) : ""
                             }
@@ -1844,7 +1829,7 @@ PanelWindow {
 
             Image {
                 anchors.centerIn: parent
-                width: 48; height: 48; smooth: true; mipmap: true
+                width: 48; height: 48; sourceSize: Qt.size(48, 48); smooth: true
                 source: (m3LauncherWin.draggingApp && m3LauncherWin.draggingApp.target)
                         ? ("image://winicon/" + encodeURIComponent(m3LauncherWin.draggingApp.target)) : ""
             }
