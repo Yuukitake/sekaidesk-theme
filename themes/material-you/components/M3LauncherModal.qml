@@ -14,7 +14,7 @@ PanelWindow {
         }
     }
 
-    visible: (m3Root.launcherOpen || popK > 0.01) && !m3Root.fullscreenActive
+    visible: m3Root.launcherOpen || popK > 0.01
     readonly property int targetW: Math.min(880, m3Root.sw - 72)
     readonly property int targetH: Math.min(620, m3Root.sh - 120)
     readonly property int targetX: Math.round((m3Root.sw - targetW) * 0.5)
