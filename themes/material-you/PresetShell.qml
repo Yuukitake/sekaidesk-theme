@@ -747,6 +747,7 @@ Item {
         property bool allowFocus: false
         property bool draggingNow: false
         property double lastDragMs: 0
+        readonly property bool isHovered: dwWinHover.hovered
 
         function syncGeo() {
             if (!draggingNow && !resizingNow)
@@ -778,26 +779,14 @@ Item {
                 id: dwDragMa
                 anchors.fill: parent
                 z: -10
+                acceptedButtons: Qt.LeftButton
                 cursorShape: dwWin.draggingNow ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                property real pressLx: 0
-                property real pressLy: 0
-                property bool didDrag: false
-                onPressed: mouse => {
-                    pressLx = mouse.x
-                    pressLy = mouse.y
-                    didDrag = false
+                onPressed: {
+                    dwWin.draggingNow = true
+                    dwWin.lastDragMs = Date.now()
+                    dwWin.beginNativeDrag(0, 44, m3Root.sw - 40, m3Root.sh - 40)
                 }
-                onPositionChanged: mouse => {
-                    if (!pressed)
-                        return
-                    if (!didDrag) {
-                        if (Math.abs(mouse.x - pressLx) < 6 && Math.abs(mouse.y - pressLy) < 6)
-                            return
-                        didDrag = true
-                        dwWin.draggingNow = true
-                        dwWin.lastDragMs = Date.now()
-                        dwWin.beginNativeDrag(0, 44, m3Root.sw - 40, m3Root.sh - 40)
-                    }
+                onPositionChanged: {
                     if (!dwWin.draggingNow)
                         return
                     const now = Date.now()
@@ -813,17 +802,13 @@ Item {
                         dwWin.draggingNow = false
                         ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.x)
                         ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.y)
-                    } else if (!didDrag) {
-                        Qt.callLater(() => m3Root.openWidgetColorEditor(dwWin.widgetKey, dwWin.widgetTitle))
                     }
-                    didDrag = false
                 }
                 onCanceled: {
                     if (dwWin.draggingNow) {
                         dwWin.endNativeDrag()
                         dwWin.draggingNow = false
                     }
-                    didDrag = false
                 }
             }
         }
@@ -836,31 +821,25 @@ Item {
 
             HoverHandler { id: dwWinHover }
 
+            TapHandler {
+                id: dwRightClickTap
+                acceptedButtons: Qt.RightButton
+                onTapped: Qt.callLater(() => m3Root.openWidgetColorEditor(dwWin.widgetKey, dwWin.widgetTitle))
+            }
+
             MouseArea {
                 id: dwEditClickMa
                 anchors.fill: parent
                 z: 2
                 visible: m3Root.widgetEditMode
-                cursorShape: dwWin.draggingNow ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-                property real pressLx: 0
-                property real pressLy: 0
-                property bool didDrag: false
-                onPressed: mouse => {
-                    pressLx = mouse.x
-                    pressLy = mouse.y
-                    didDrag = false
+                acceptedButtons: Qt.LeftButton
+                cursorShape: dwWin.draggingNow ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                onPressed: {
+                    dwWin.draggingNow = true
+                    dwWin.lastDragMs = Date.now()
+                    dwWin.beginNativeDrag(0, 44, m3Root.sw - 40, m3Root.sh - 40)
                 }
-                onPositionChanged: mouse => {
-                    if (!pressed)
-                        return
-                    if (!didDrag) {
-                        if (Math.abs(mouse.x - pressLx) < 6 && Math.abs(mouse.y - pressLy) < 6)
-                            return
-                        didDrag = true
-                        dwWin.draggingNow = true
-                        dwWin.lastDragMs = Date.now()
-                        dwWin.beginNativeDrag(0, 44, m3Root.sw - 40, m3Root.sh - 40)
-                    }
+                onPositionChanged: {
                     if (!dwWin.draggingNow)
                         return
                     const now = Date.now()
@@ -876,17 +855,13 @@ Item {
                         dwWin.draggingNow = false
                         ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.x)
                         ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.y)
-                    } else if (!didDrag) {
-                        Qt.callLater(() => m3Root.openWidgetColorEditor(dwWin.widgetKey, dwWin.widgetTitle))
                     }
-                    didDrag = false
                 }
                 onCanceled: {
                     if (dwWin.draggingNow) {
                         dwWin.endNativeDrag()
                         dwWin.draggingNow = false
                     }
-                    didDrag = false
                 }
             }
 
@@ -1609,7 +1584,21 @@ Item {
 
         Rectangle {
             width: 420; height: 120; radius: 30
+            color: Qt.rgba(0, 0, 0, 0.004)
+        }
+
+        Rectangle {
+            id: wMediaCard
+            width: 420; height: 120; radius: 30
             color: wMedia.pal.primaryContainer; border.width: 1; border.color: wMedia.pal.border; clip: true
+
+            readonly property bool hasActiveMedia: MediaService.hasSession && (MediaService.isPlaying || (MediaService.title || "") !== "")
+            readonly property bool shouldShow: hasActiveMedia || wMedia.isHovered || wMedia.draggingNow || wMedia.resizingNow || m3Root.widgetEditMode || (m3Root.colorModalOpen && m3Root.colorEditKey === "media")
+            opacity: shouldShow ? 1.0 : 0.0
+            scale: shouldShow ? 1.0 : 0.96
+            enabled: opacity > 0.05
+            Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
             Item {
                 x: 10; y: 10; width: 100; height: 100
@@ -1676,7 +1665,7 @@ Item {
                     id: mwLiveTimer
                     interval: 500
                     repeat: true
-                    running: !m3Root.fullscreenActive && mwWavySeek.visible && MediaService.hasSession && MediaService.isPlaying && !mwWavySeek.dragging && mwWavySeek.settleFrac < 0
+                    running: !m3Root.fullscreenActive && wMediaCard.shouldShow && mwWavySeek.visible && MediaService.hasSession && MediaService.isPlaying && !mwWavySeek.dragging && mwWavySeek.settleFrac < 0
                     onTriggered: {
                         const step = 0.5 * Math.max(0.1, MediaService.playbackRate)
                         if (MediaService.durationSec > 0)
@@ -3262,7 +3251,7 @@ Item {
                                 color: m3Root.colOnLayer0
                             }
                             Text {
-                                text: "Drag corners to resize  \u00B7  Click widget for color"
+                                text: "Drag corners to resize  \u00B7  Right-click widget for color"
                                 font.family: "Segoe UI"; font.pixelSize: 10
                                 color: m3Root.colOnLayer1; opacity: 0.78
                             }

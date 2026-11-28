@@ -9,8 +9,12 @@ PanelWindow {
     visible: m3Root.colorModalOpen
     readonly property int targetW: 410
     readonly property int targetH: 520
-    readonly property int targetX: Math.round((m3Root.sw - targetW) * 0.5)
-    readonly property int targetY: Math.round((m3Root.sh - targetH) * 0.5)
+    property bool draggingNow: false
+    property double lastDragMs: 0
+    property int savedX: -9999
+    property int savedY: -9999
+    readonly property int targetX: (savedX >= 0 && savedX <= Math.max(0, m3Root.sw - 80)) ? savedX : Math.round((m3Root.sw - targetW) * 0.5)
+    readonly property int targetY: (savedY >= 40 && savedY <= Math.max(40, m3Root.sh - 80)) ? savedY : Math.round((m3Root.sh - targetH) * 0.5)
 
     property string editScope: "widget"
     property bool useSynced: true
@@ -24,7 +28,10 @@ PanelWindow {
         "#2DD4BF", "#38BDF8", "#818CF8", "#E879F9", "#F87171", "#FDE047", "#F8FAFC", "#94A3B8"
     ]
 
-    function syncGeo() { setPanelGeometry(targetX, targetY, targetW, targetH) }
+    function syncGeo() {
+        if (!draggingNow)
+            setPanelGeometry(targetX, targetY, targetW, targetH)
+    }
 
     function toHexByte(n) {
         const clamped = Math.max(0, Math.min(255, Math.round(n * 255)))
@@ -120,12 +127,13 @@ PanelWindow {
             colorModalCard.forceActiveFocus()
             colorFocusTimer.restart()
         } else {
+            draggingNow = false
             colorFocusTimer.stop()
             colorFocusRetryTimer.stop()
         }
     }
     onWindowDeactivated: {
-        if (m3Root.colorModalOpen) {
+        if (m3Root.colorModalOpen && !draggingNow) {
             m3Root.colorModalClosedAt = Date.now()
             m3Root.colorModalOpen = false
         }
@@ -149,6 +157,42 @@ PanelWindow {
         color: m3Root.colLayer1
         border.width: 1; border.color: m3Root.colLayer0Border
 
+        MouseArea {
+            id: colorModalDragMa
+            anchors.fill: parent
+            z: -1
+            cursorShape: m3ColorWin.draggingNow ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            onPressed: {
+                m3ColorWin.draggingNow = true
+                m3ColorWin.lastDragMs = Date.now()
+                m3ColorWin.beginNativeDrag(0, 44, m3Root.sw - 80, m3Root.sh - 80)
+            }
+            onPositionChanged: {
+                if (!m3ColorWin.draggingNow)
+                    return
+                const now = Date.now()
+                if ((now - m3ColorWin.lastDragMs) >= 16) {
+                    m3ColorWin.lastDragMs = now
+                    m3ColorWin.stepNativeDrag()
+                }
+            }
+            onReleased: {
+                if (m3ColorWin.draggingNow) {
+                    m3ColorWin.stepNativeDrag()
+                    m3ColorWin.endNativeDrag()
+                    m3ColorWin.savedX = m3ColorWin.x
+                    m3ColorWin.savedY = m3ColorWin.y
+                    m3ColorWin.draggingNow = false
+                }
+            }
+            onCanceled: {
+                if (m3ColorWin.draggingNow) {
+                    m3ColorWin.endNativeDrag()
+                    m3ColorWin.draggingNow = false
+                }
+            }
+        }
+
         Keys.onEscapePressed: {
             m3Root.colorModalClosedAt = Date.now()
             m3Root.colorModalOpen = false
@@ -160,6 +204,44 @@ PanelWindow {
             // Header
             Item {
                 width: parent.width; height: 34
+                MouseArea {
+                    id: colorHeaderDragMa
+                    anchors.left: parent.left
+                    anchors.right: colorCloseBtn.left
+                    anchors.rightMargin: 8
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    cursorShape: m3ColorWin.draggingNow ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                    onPressed: {
+                        m3ColorWin.draggingNow = true
+                        m3ColorWin.lastDragMs = Date.now()
+                        m3ColorWin.beginNativeDrag(0, 44, m3Root.sw - 80, m3Root.sh - 80)
+                    }
+                    onPositionChanged: {
+                        if (!m3ColorWin.draggingNow)
+                            return
+                        const now = Date.now()
+                        if ((now - m3ColorWin.lastDragMs) >= 16) {
+                            m3ColorWin.lastDragMs = now
+                            m3ColorWin.stepNativeDrag()
+                        }
+                    }
+                    onReleased: {
+                        if (m3ColorWin.draggingNow) {
+                            m3ColorWin.stepNativeDrag()
+                            m3ColorWin.endNativeDrag()
+                            m3ColorWin.savedX = m3ColorWin.x
+                            m3ColorWin.savedY = m3ColorWin.y
+                            m3ColorWin.draggingNow = false
+                        }
+                    }
+                    onCanceled: {
+                        if (m3ColorWin.draggingNow) {
+                            m3ColorWin.endNativeDrag()
+                            m3ColorWin.draggingNow = false
+                        }
+                    }
+                }
                 Row {
                     anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 10
                     Rectangle {
@@ -173,13 +255,20 @@ PanelWindow {
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 270; elide: Text.ElideRight
+                        width: 242; elide: Text.ElideRight
                         text: "Color · " + (m3ColorWin.editScope === "global" ? "All Theme" : (m3Root.colorEditTitle || "Widget"))
                         font.family: "Segoe UI"; font.pixelSize: 15; font.weight: Font.Bold
                         color: m3Root.colOnLayer0
                     }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        font.family: m3Root.iconFontName; font.pixelSize: 16
+                        text: m3Root.hasSymbols ? "drag_indicator" : "⋮⋮"
+                        color: m3Root.colOnLayer1; opacity: 0.55
+                    }
                 }
                 Rectangle {
+                    id: colorCloseBtn
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     width: 28; height: 28; radius: 14
                     color: colorCloseMa.containsMouse ? m3Root.colPrimaryContainer : m3Root.colLayer2
