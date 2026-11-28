@@ -357,7 +357,7 @@ Item {
 
     function isWidgetShown(key) {
         const _v = widgetVisGen
-        const defVis = (key !== "calendar" && key !== "notes" && key !== "todo")
+        const defVis = (key !== "calendar" && key !== "notes" && key !== "todo" && key !== "flipClock" && key !== "modularClock")
         return ConfigStore.boolValue("m3.widget." + key + ".visible", defVis)
     }
 
@@ -367,12 +367,12 @@ Item {
     }
 
     function resetWidgetPositions() {
-        const keys = ["userCard", "worldClock", "digitalClock", "cookieClock", "media", "weather", "resources", "calendar", "notes", "todo"]
+        const keys = ["userCard", "worldClock", "digitalClock", "cookieClock", "mondClock", "flipClock", "modularClock", "media", "weather", "resources", "calendar", "notes", "todo"]
         for (let i = 0; i < keys.length; ++i) {
             ConfigStore.set("m3.widget." + keys[i] + ".x", -9999)
             ConfigStore.set("m3.widget." + keys[i] + ".y", -9999)
             ConfigStore.set("m3.widget." + keys[i] + ".scalePct", 100)
-            const defVis = (keys[i] !== "calendar" && keys[i] !== "notes" && keys[i] !== "todo")
+            const defVis = (keys[i] !== "calendar" && keys[i] !== "notes" && keys[i] !== "todo" && keys[i] !== "flipClock" && keys[i] !== "modularClock")
             ConfigStore.set("m3.widget." + keys[i] + ".visible", defVis)
         }
         widgetEditMode = false
@@ -3013,10 +3013,13 @@ Item {
                 ListView {
                     width: parent.width; height: parent.height - 108; spacing: 8; clip: true
                     model: [
-                        { key: "userCard",     name: "User Card",     sub: "Avatar, uptime, weather quip & quick actions", ic: "account_circle", fb: "👤" },
-                        { key: "worldClock",   name: "World Clock",   sub: "Local time & 4 day/night city cards",         ic: "public",         fb: "🌐" },
-                        { key: "digitalClock", name: "Digital Clock", sub: "Stacked HH / mm & date badge",                ic: "schedule",       fb: "🕒" },
-                        { key: "cookieClock",  name: "Cookie Clock",  sub: "12-sided M3 analog clock & date pill",        ic: "pace",           fb: "🍪" },
+                        { key: "userCard",     name: "User Card",           sub: "Avatar, uptime, weather quip & quick actions", ic: "account_circle", fb: "👤" },
+                        { key: "mondClock",    name: "Mond Clock",          sub: "Anurati + Quicksand Rainmeter aesthetic clock", ic: "text_fields",    fb: "🕰" },
+                        { key: "flipClock",    name: "Flip Clock",          sub: "Split-flap retro tiles with flip animation",    ic: "flip",           fb: "⏲" },
+                        { key: "modularClock", name: "ModularClocks",       sub: "5 styles: Center, Smart, Text, Graph, Measure", ic: "dashboard",      fb: "✦" },
+                        { key: "worldClock",   name: "World Clock",         sub: "Local time & 4 day/night city cards",         ic: "public",         fb: "🌐" },
+                        { key: "digitalClock", name: "Digital Clock",       sub: "Stacked HH / mm & date badge",                ic: "schedule",       fb: "🕒" },
+                        { key: "cookieClock",  name: "Cookie Clock",        sub: "12-sided M3 analog clock & date pill",        ic: "pace",           fb: "🍪" },
                         { key: "media",        name: "Media Player",  sub: "Album cover & Cookie12Sided controls",        ic: "music_note",     fb: "♫" },
                         { key: "weather",      name: "Weather Card",  sub: "Temperature, condition & 4 metric pills",     ic: "cloud",          fb: "☁" },
                         { key: "resources",    name: "System Stats",  sub: "CPU Gem, RAM & Temp/Battery cards",           ic: "memory",         fb: "⚙" },
@@ -3604,6 +3607,57 @@ Item {
 
         M3CookieClock {
             m3Root: shellRef
+        }
+    }
+
+    Loader {
+        active: m3Root.isWidgetShown("mondClock")
+        sourceComponent: Component {
+            M3DraggableWidget {
+                widgetKey: "mondClock"
+                defaultX: Math.round((m3Root.sw - 540 * m3Root.uiScale) * 0.5)
+                defaultY: 74
+                baseW: 540
+                baseH: 156
+
+                M3MondClock {
+                    m3Root: shellRef
+                }
+            }
+        }
+    }
+
+    Loader {
+        active: m3Root.isWidgetShown("flipClock")
+        sourceComponent: Component {
+            M3DraggableWidget {
+                widgetKey: "flipClock"
+                defaultX: Math.round((m3Root.sw - 344 * m3Root.uiScale) * 0.5)
+                defaultY: 248
+                baseW: 344
+                baseH: 152
+
+                M3FlipClock {
+                    m3Root: shellRef
+                }
+            }
+        }
+    }
+
+    Loader {
+        active: m3Root.isWidgetShown("modularClock")
+        sourceComponent: Component {
+            M3DraggableWidget {
+                widgetKey: "modularClock"
+                defaultX: Math.round((m3Root.sw - 400 * m3Root.uiScale) * 0.5)
+                defaultY: 160
+                baseW: 400
+                baseH: 224
+
+                M3ModularClock {
+                    m3Root: shellRef
+                }
+            }
         }
     }
 
