@@ -11,6 +11,10 @@ Item {
 
     property var themeHub: null
     property bool fullscreenActive: false
+    onFullscreenActiveChanged: {
+        if (fullscreenActive)
+            closeAllPopups()
+    }
     property string presetDirUrl: ""
     property bool quickPanelOpen: false
 
@@ -659,6 +663,7 @@ Item {
         reserveTopBar: !m3Root.fullscreenActive
         reserveEdge: "top"
         reserveHeight: m3Root.fullscreenActive ? 0 : 40
+        clickThrough: m3Root.fullscreenActive
         blurBehind: false
         color: "transparent"
 
@@ -1203,7 +1208,7 @@ Item {
                     id: mwLiveTimer
                     interval: 500
                     repeat: true
-                    running: mwWavySeek.visible && MediaService.hasSession && MediaService.isPlaying && !mwWavySeek.dragging && mwWavySeek.settleFrac < 0
+                    running: !m3Root.fullscreenActive && mwWavySeek.visible && MediaService.hasSession && MediaService.isPlaying && !mwWavySeek.dragging && mwWavySeek.settleFrac < 0
                     onTriggered: {
                         const step = 0.5 * Math.max(0.1, MediaService.playbackRate)
                         if (MediaService.durationSec > 0)
@@ -1419,7 +1424,7 @@ Item {
     // =========================================================================
     PanelWindow {
         id: m3DockWin
-        visible: !m3Root.fullscreenActive && (hideProgress < 0.99 || WindowTracker.bottomEdgeHovered)
+        visible: !m3Root.fullscreenActive && (!dockShouldHide || hideProgress < 0.99 || WindowTracker.bottomEdgeHovered)
         acceptFileDrops: true
         blurBehind: false
         color: "transparent"
@@ -1457,7 +1462,7 @@ Item {
             NumberAnimation { duration: 240; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
         }
 
-        clickThrough: hideProgress > 0.85
+        clickThrough: m3Root.fullscreenActive || hideProgress > 0.85
 
         function syncGeo() { setPanelGeometry(targetX, targetY, targetW, targetH) }
 
@@ -3305,7 +3310,7 @@ Item {
     // =========================================================================
     PanelWindow {
         id: m3WallpaperWin
-        visible: m3Root.wallpaperPickerOpen
+        visible: m3Root.wallpaperPickerOpen && !m3Root.fullscreenActive
         readonly property int targetW: 740
         readonly property int targetH: 480
         readonly property int targetX: Math.round((m3Root.sw - targetW) * 0.5)
