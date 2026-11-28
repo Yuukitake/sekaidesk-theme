@@ -4,6 +4,7 @@ import SekaiDesk
 Item {
     id: mondRoot
     required property var m3Root
+    readonly property var wPal: m3Root.widgetPalette("mondClock")
     width: 540
     height: 156
 
@@ -17,15 +18,19 @@ Item {
         return ConfigStore.stringValue("m3.clock.mond.ink", "white")
     }
 
-    readonly property color mainInk: inkMode === "accent"
-                                     ? m3Root.colPrimary
-                                     : (inkMode === "dark" ? "#1E293B" : "#FFFFFF")
-    readonly property color subInk: inkMode === "accent"
-                                    ? m3Root.colOnLayer0
-                                    : (inkMode === "dark" ? "#334155" : "#F8FAFC")
-    readonly property color shadowInk: inkMode === "dark"
-                                       ? Qt.rgba(1, 1, 1, 0.45)
-                                       : Qt.rgba(0, 0, 0, 0.42)
+    readonly property color mainInk: !wPal.synced
+                                     ? wPal.accent
+                                     : (inkMode === "accent"
+                                        ? wPal.primary
+                                        : (inkMode === "dark" ? "#1E293B" : "#FFFFFF"))
+    readonly property color subInk: !wPal.synced
+                                    ? wPal.onLayer0
+                                    : (inkMode === "accent"
+                                       ? wPal.onLayer0
+                                       : (inkMode === "dark" ? "#334155" : "#F8FAFC"))
+    readonly property color shadowInk: !wPal.synced
+                                       ? (wPal.accent.hslLightness < 0.25 ? Qt.rgba(1, 1, 1, 0.35) : Qt.rgba(0, 0, 0, 0.45))
+                                       : (inkMode === "dark" ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(0, 0, 0, 0.42))
 
     FontLoader {
         id: mondAnuratiFont

@@ -4,6 +4,7 @@ import ".."
 Item {
     id: cookieClk
     required property var m3Root
+    readonly property var wPal: m3Root.widgetPalette("cookieClock")
     width: 184
     height: 184
 
@@ -15,9 +16,9 @@ Item {
         anchors.centerIn: parent
         implicitSize: 184
         shape: MaterialShape.Shape.Cookie12Sided
-        color: m3Root.colPrimaryContainer
+        color: cookieClk.wPal.primaryContainer
         borderWidth: 2
-        borderColor: m3Root.colLayer0Border
+        borderColor: cookieClk.wPal.border
     }
 
     // Hour tick dots
@@ -31,7 +32,7 @@ Item {
             width: (index % 3 === 0) ? 6 : 4
             height: width
             radius: width * 0.5
-            color: (index % 3 === 0) ? m3Root.colPrimary : m3Root.colOnPrimaryContainer
+            color: (index % 3 === 0) ? cookieClk.wPal.primary : cookieClk.wPal.onPrimaryContainer
             opacity: (index % 3 === 0) ? 0.95 : 0.45
         }
     }
@@ -43,13 +44,13 @@ Item {
         width: dateTxt.implicitWidth + 14
         height: 20
         radius: 10
-        color: m3Root.colLayer0
+        color: cookieClk.wPal.layer0
         Text {
             id: dateTxt
             anchors.centerIn: parent
             text: Qt.formatDateTime(m3Root.nowDate, "ddd dd").toUpperCase()
             font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Bold
-            color: m3Root.colPrimary
+            color: cookieClk.wPal.primary
         }
     }
 
@@ -58,7 +59,7 @@ Item {
         width: 7
         height: 44
         radius: 3.5
-        color: m3Root.colOnPrimaryContainer
+        color: cookieClk.wPal.onPrimaryContainer
         x: cookieClk.width * 0.5 - width * 0.5
         y: cookieClk.height * 0.5 - height + 4
         transformOrigin: Item.Bottom
@@ -70,7 +71,7 @@ Item {
         width: 5
         height: 62
         radius: 2.5
-        color: m3Root.colPrimary
+        color: cookieClk.wPal.primary
         x: cookieClk.width * 0.5 - width * 0.5
         y: cookieClk.height * 0.5 - height + 4
         transformOrigin: Item.Bottom
@@ -82,7 +83,7 @@ Item {
         width: 2
         height: 68
         radius: 1
-        color: m3Root.colTertiary
+        color: cookieClk.wPal.tertiary
         x: cookieClk.width * 0.5 - width * 0.5
         y: cookieClk.height * 0.5 - height + 12
         transformOrigin: Item.Bottom
@@ -93,7 +94,7 @@ Item {
     Rectangle {
         anchors.centerIn: parent
         width: 12; height: 12; radius: 6
-        color: m3Root.colPrimary
-        border.width: 2; border.color: m3Root.colLayer0
+        color: cookieClk.wPal.primary
+        border.width: 2; border.color: cookieClk.wPal.layer0
     }
 }

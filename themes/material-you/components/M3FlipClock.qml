@@ -4,6 +4,7 @@ import SekaiDesk
 Item {
     id: flipRoot
     required property var m3Root
+    readonly property var wPal: m3Root.widgetPalette("flipClock")
     width: 344
     height: 152
 
@@ -23,19 +24,27 @@ Item {
     }
     readonly property string numFontFamily: flipMetroFont.status === FontLoader.Ready ? flipMetroFont.name : "Segoe UI"
 
-    readonly property color cardBgTop: flipTheme === "light"
-                                       ? "#F8FAFC"
-                                       : (flipTheme === "dark" ? "#1E2028" : m3Root.colLayer2)
-    readonly property color cardBgBot: flipTheme === "light"
-                                       ? "#E2E8F0"
-                                       : (flipTheme === "dark" ? "#15171E" : m3Root.colLayer1)
-    readonly property color cardBorder: flipTheme === "light"
-                                        ? "#CBD5E1"
-                                        : (flipTheme === "dark" ? "#2E3240" : m3Root.colLayer0Border)
-    readonly property color numInk: flipTheme === "light"
-                                    ? "#0F172A"
-                                    : (flipTheme === "dark" ? "#F8FAFC" : m3Root.colPrimary)
-    readonly property color seamInk: flipTheme === "light"
+    readonly property color cardBgTop: !wPal.synced
+                                       ? wPal.layer2
+                                       : (flipTheme === "light"
+                                          ? "#F8FAFC"
+                                          : (flipTheme === "dark" ? "#1E2028" : wPal.layer2))
+    readonly property color cardBgBot: !wPal.synced
+                                       ? wPal.layer1
+                                       : (flipTheme === "light"
+                                          ? "#E2E8F0"
+                                          : (flipTheme === "dark" ? "#15171E" : wPal.layer1))
+    readonly property color cardBorder: !wPal.synced
+                                        ? wPal.border
+                                        : (flipTheme === "light"
+                                           ? "#CBD5E1"
+                                           : (flipTheme === "dark" ? "#2E3240" : wPal.border))
+    readonly property color numInk: !wPal.synced
+                                    ? wPal.accent
+                                    : (flipTheme === "light"
+                                       ? "#0F172A"
+                                       : (flipTheme === "dark" ? "#F8FAFC" : wPal.primary))
+    readonly property color seamInk: (wPal.synced && flipTheme === "light")
                                      ? Qt.rgba(0, 0, 0, 0.22)
                                      : Qt.rgba(0, 0, 0, 0.48)
 

@@ -4,6 +4,7 @@ import SekaiDesk
 Item {
     id: modRoot
     required property var m3Root
+    readonly property var wPal: m3Root.widgetPalette("modularClock")
     width: 400
     height: 224
 
@@ -70,8 +71,22 @@ Item {
         return onesWords[mInt % 10]
     }
 
-    readonly property color mainInk: glassMode ? m3Root.colOnLayer0 : "#FFFFFF"
-    readonly property color dimInk: glassMode ? m3Root.colOnLayer1 : Qt.rgba(1, 1, 1, 0.72)
+    readonly property color mainInk: !wPal.synced
+                                     ? wPal.accent
+                                     : (glassMode ? wPal.onLayer0 : "#FFFFFF")
+    readonly property color dimInk: !wPal.synced
+                                    ? wPal.onLayer1
+                                    : (glassMode ? wPal.onLayer1 : Qt.rgba(1, 1, 1, 0.72))
+
+    Connections {
+        target: m3Root
+        function onColorRevChanged() {
+            if (modGraphCanvas.visible)
+                modGraphCanvas.requestPaint()
+            if (modMeasureCanvas.visible)
+                modMeasureCanvas.requestPaint()
+        }
+    }
 
     onSIntChanged: {
         if (styleKey === "graph" && modGraphCanvas.visible)
@@ -93,8 +108,8 @@ Item {
         anchors.fill: parent
         radius: 28
         visible: modRoot.glassMode
-        color: Qt.rgba(m3Root.colLayer1.r, m3Root.colLayer1.g, m3Root.colLayer1.b, 0.78)
-        border.width: 1; border.color: m3Root.colLayer0Border
+        color: Qt.rgba(modRoot.wPal.layer1.r, modRoot.wPal.layer1.g, modRoot.wPal.layer1.b, 0.78)
+        border.width: 1; border.color: modRoot.wPal.border
     }
 
     // -------------------------------------------------------------------------
@@ -125,7 +140,7 @@ Item {
                 font.family: modRoot.boldFontFamily
                 font.pixelSize: 88
                 font.weight: Font.Bold
-                color: m3Root.colPrimary
+                color: modRoot.wPal.primary
                 style: modRoot.glassMode ? Text.Normal : Text.Raised
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
             }
@@ -162,7 +177,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     font.family: m3Root.iconFontName; font.pixelSize: 20
                     text: m3Root.hasSymbols ? "partly_cloudy_day" : "☁"
-                    color: m3Root.colPrimary
+                    color: modRoot.wPal.primary
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
@@ -219,7 +234,7 @@ Item {
                 font.family: modRoot.boldFontFamily
                 font.pixelSize: 42
                 font.weight: Font.Bold
-                color: m3Root.colPrimary
+                color: modRoot.wPal.primary
                 style: modRoot.glassMode ? Text.Normal : Text.Raised
                 styleColor: Qt.rgba(0, 0, 0, 0.38)
             }
@@ -281,7 +296,7 @@ Item {
 
                 // Connected polyline
                 ctx.save()
-                ctx.strokeStyle = m3Root.colPrimary
+                ctx.strokeStyle = modRoot.wPal.primary
                 ctx.lineWidth = 4
                 ctx.lineCap = "round"
                 ctx.lineJoin = "round"
@@ -301,11 +316,11 @@ Item {
                 ]
                 for (let i = 0; i < pts.length; ++i) {
                     ctx.save()
-                    ctx.fillStyle = m3Root.colPrimary
+                    ctx.fillStyle = modRoot.wPal.primary
                     ctx.beginPath()
                     ctx.arc(pts[i].x, pts[i].y, 6.5, 0, Math.PI * 2)
                     ctx.fill()
-                    ctx.fillStyle = m3Root.colLayer0
+                    ctx.fillStyle = modRoot.wPal.layer0
                     ctx.beginPath()
                     ctx.arc(pts[i].x, pts[i].y, 2.8, 0, Math.PI * 2)
                     ctx.fill()
@@ -332,7 +347,7 @@ Item {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "HR"; font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
-                    color: m3Root.colPrimary
+                    color: modRoot.wPal.primary
                 }
             }
             Column {
@@ -347,7 +362,7 @@ Item {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "MIN"; font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
-                    color: m3Root.colPrimary
+                    color: modRoot.wPal.primary
                 }
             }
             Column {
@@ -379,8 +394,8 @@ Item {
             anchors.centerIn: parent
             anchors.verticalCenterOffset: -8
             width: 344; height: 146; radius: 34
-            color: Qt.rgba(m3Root.colLayer1.r, m3Root.colLayer1.g, m3Root.colLayer1.b, 0.72)
-            border.width: 2; border.color: m3Root.colPrimary
+            color: Qt.rgba(modRoot.wPal.layer1.r, modRoot.wPal.layer1.g, modRoot.wPal.layer1.b, 0.72)
+            border.width: 2; border.color: modRoot.wPal.primary
             clip: true
 
             Canvas {
@@ -394,7 +409,7 @@ Item {
                     const step = 14
                     const offset = (modRoot.sInt % 5) * (step / 5.0)
                     ctx.save()
-                    ctx.strokeStyle = m3Root.colPrimary
+                    ctx.strokeStyle = modRoot.wPal.primary
                     let idx = 0
                     for (let tx = 16 - offset; tx < width - 12; tx += step) {
                         const major = (idx % 5 === 0)
@@ -426,19 +441,19 @@ Item {
                     font.family: modRoot.boldFontFamily
                     font.pixelSize: 56
                     font.weight: Font.Bold
-                    color: m3Root.colOnLayer0
+                    color: modRoot.wPal.onLayer0
                 }
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 34; height: 24; radius: 12
-                    color: m3Root.colPrimaryContainer
+                    color: modRoot.wPal.primaryContainer
                     Text {
                         anchors.centerIn: parent
                         text: modRoot.secStr
                         font.family: modRoot.boldFontFamily
                         font.pixelSize: 12
                         font.weight: Font.Bold
-                        color: m3Root.colPrimary
+                        color: modRoot.wPal.primary
                     }
                 }
             }

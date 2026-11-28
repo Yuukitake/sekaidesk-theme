@@ -62,6 +62,15 @@ Item {
     property bool clipboardPopupOpen: false
     property double clipboardClosedAt: 0
 
+    property bool trayPopupOpen: false
+    property double trayPopupClosedAt: 0
+
+    property int colorRev: 0
+    property bool colorModalOpen: false
+    property double colorModalClosedAt: 0
+    property string colorEditKey: ""
+    property string colorEditTitle: ""
+
     property bool presetStoreOpen: false
     property double presetStoreClosedAt: 0
     property bool presetStoreMounted: false
@@ -190,8 +199,26 @@ Item {
         sessionScreenOpen = false
         mediaPopupOpen = false
         clipboardPopupOpen = false
+        trayPopupOpen = false
+        colorModalOpen = false
         presetStoreOpen = false
         dockMenuOpen = false
+    }
+
+    function openWidgetColorEditor(key, title) {
+        const k = key || ""
+        const wasSameOpen = colorModalOpen && colorEditKey === k
+        closeAllPopups()
+        if (!wasSameOpen && (Date.now() - colorModalClosedAt) < 240)
+            return
+        if (wasSameOpen) {
+            colorModalClosedAt = Date.now()
+            colorModalOpen = false
+            return
+        }
+        colorEditKey = k
+        colorEditTitle = title || k || "All Theme"
+        colorModalOpen = true
     }
 
     function openDockMenu(item, anchorX) {
@@ -355,6 +382,20 @@ Item {
         }
     }
 
+    function toggleTrayPopup() {
+        const wasOpen = trayPopupOpen
+        closeAllPopups()
+        if (!wasOpen && (Date.now() - trayPopupClosedAt) < 380)
+            return
+        if (wasOpen) {
+            trayPopupClosedAt = Date.now()
+            trayPopupOpen = false
+        } else {
+            TrayService.refresh()
+            trayPopupOpen = true
+        }
+    }
+
     function isWidgetShown(key) {
         const _v = widgetVisGen
         const defVis = (key !== "calendar" && key !== "notes" && key !== "todo" && key !== "flipClock" && key !== "modularClock")
@@ -372,12 +413,15 @@ Item {
             ConfigStore.set("m3.widget." + keys[i] + ".x", -9999)
             ConfigStore.set("m3.widget." + keys[i] + ".y", -9999)
             ConfigStore.set("m3.widget." + keys[i] + ".scalePct", 100)
+            ConfigStore.set("m3.widget." + keys[i] + ".useSynced", true)
             const defVis = (keys[i] !== "calendar" && keys[i] !== "notes" && keys[i] !== "todo" && keys[i] !== "flipClock" && keys[i] !== "modularClock")
             ConfigStore.set("m3.widget." + keys[i] + ".visible", defVis)
         }
+        ConfigStore.set("m3.color.useSynced", true)
         widgetEditMode = false
         widgetResetGen += 1
         widgetVisGen += 1
+        colorRev += 1
     }
 
     readonly property int sw: (themeHub && themeHub.screenW > 0) ? themeHub.screenW : 1920
@@ -392,9 +436,28 @@ Item {
     readonly property bool hasSymbols: m3SymbolsFont.status === FontLoader.Ready
 
     // =========================================================================
-    // Material 3 Tonal Palette (end4-pC Appearance.qml)
+    // Material 3 Tonal Palette (end4-pC Appearance.qml) + Custom Sync Override
     // =========================================================================
-    readonly property color seedColor: themeHub ? themeHub.accentA : "#7AE0B8"
+    function parseHexColor(hexStr, fallbackColor) {
+        if (/^#[0-9A-Fa-f]{6}$/.test(hexStr || ""))
+            return Qt.color(hexStr)
+        return fallbackColor
+    }
+
+    readonly property bool globalUseSyncedColor: {
+        const _r = colorRev
+        const _t = widgetResetGen
+        return ConfigStore.boolValue("m3.color.useSynced", true)
+    }
+    readonly property string globalCustomHex: {
+        const _r = colorRev
+        const _t = widgetResetGen
+        return ConfigStore.stringValue("m3.color.customHex", "#7AE0B8")
+    }
+
+    readonly property color seedColor: globalUseSyncedColor
+        ? (themeHub ? themeHub.accentA : "#7AE0B8")
+        : parseHexColor(globalCustomHex, "#7AE0B8")
     readonly property real seedHue: (seedColor.hslHue >= 0 && seedColor.hslSaturation > 0.05) ? seedColor.hslHue : 0.43
     readonly property real secHue: (seedHue + 0.04) % 1.0
     readonly property real tertHue: (seedHue + 0.14) % 1.0
@@ -419,6 +482,93 @@ Item {
     readonly property color colTertiaryContainer: Qt.hsla(tertHue, seedSat * 0.40, 0.24, 0.92)
     readonly property color colSurfaceVariant: Qt.hsla(seedHue, seedSat * 0.22, 0.17, 0.86)
     readonly property color colOnSurfaceVariant: Qt.hsla(seedHue, 0.18, 0.84, 1.0)
+
+    function widgetUseSynced(key) {
+        const _r = colorRev
+        const _t = widgetResetGen
+        if (!key || key === "")
+            return true
+        return ConfigStore.boolValue("m3.widget." + key + ".useSynced", true)
+    }
+
+    function widgetCustomHex(key) {
+        const _r = colorRev
+        const _t = widgetResetGen
+        if (!key || key === "")
+            return globalCustomHex
+        return ConfigStore.stringValue("m3.widget." + key + ".colorHex", "#7AE0B8")
+    }
+
+    function setWidgetColorConfig(key, useSynced, hexStr) {
+        if (!key || key === "")
+            return
+        ConfigStore.set("m3.widget." + key + ".useSynced", !!useSynced)
+        if (/^#[0-9A-Fa-f]{6}$/.test(hexStr || ""))
+            ConfigStore.set("m3.widget." + key + ".colorHex", hexStr.toUpperCase())
+        colorRev += 1
+    }
+
+    function setGlobalColorConfig(useSynced, hexStr) {
+        ConfigStore.set("m3.color.useSynced", !!useSynced)
+        if (/^#[0-9A-Fa-f]{6}$/.test(hexStr || ""))
+            ConfigStore.set("m3.color.customHex", hexStr.toUpperCase())
+        colorRev += 1
+    }
+
+    function widgetPalette(key) {
+        const _r = colorRev
+        const _t = widgetResetGen
+        if (widgetUseSynced(key)) {
+            return {
+                synced: true,
+                accent: colPrimary,
+                primary: colPrimary,
+                onPrimary: colOnPrimary,
+                primaryContainer: colPrimaryContainer,
+                onPrimaryContainer: colOnPrimaryContainer,
+                secondary: colSecondary,
+                secondaryContainer: colSecondaryContainer,
+                tertiary: colTertiary,
+                tertiaryContainer: colTertiaryContainer,
+                layer0: colLayer0,
+                layer1: colLayer1,
+                layer2: colLayer2,
+                surfaceVariant: colSurfaceVariant,
+                onSurfaceVariant: colOnSurfaceVariant,
+                onLayer0: colOnLayer0,
+                onLayer1: colOnLayer1,
+                border: colLayer0Border
+            }
+        }
+        const c = parseHexColor(widgetCustomHex(key), colPrimary)
+        const neutral = (c.hslSaturation <= 0.06)
+        const h = (!neutral && c.hslHue >= 0) ? c.hslHue : 0.43
+        const s = neutral ? 0.04 : Math.max(0.28, Math.min(0.68, c.hslSaturation))
+        const h2 = (h + 0.04) % 1.0
+        const h3 = (h + 0.14) % 1.0
+        const onPrim = (c.hslLightness > 0.54) ? Qt.color("#111827") : Qt.color("#F8FAFC")
+        const prim = (c.hslLightness < 0.28) ? Qt.hsla(h, neutral ? 0.0 : s, 0.72, 1.0) : c
+        return {
+            synced: false,
+            accent: c,
+            primary: prim,
+            onPrimary: (prim.hslLightness > 0.54) ? Qt.color("#111827") : onPrim,
+            primaryContainer: Qt.hsla(h, s * 0.48, 0.23, 0.92),
+            onPrimaryContainer: Qt.hsla(h, neutral ? 0.05 : 0.22, 0.94, 1.0),
+            secondary: Qt.hsla(h2, s * 0.82, 0.75, 1.0),
+            secondaryContainer: Qt.hsla(h2, s * 0.38, 0.24, 0.92),
+            tertiary: Qt.hsla(h3, Math.min(0.70, s * 0.95), 0.76, 1.0),
+            tertiaryContainer: Qt.hsla(h3, s * 0.40, 0.24, 0.92),
+            layer0: Qt.hsla(h, s * 0.25, 0.09, 0.90),
+            layer1: Qt.hsla(h, s * 0.28, 0.14, 0.94),
+            layer2: Qt.hsla(h, s * 0.30, 0.19, 0.95),
+            surfaceVariant: Qt.hsla(h, s * 0.22, 0.17, 0.86),
+            onSurfaceVariant: Qt.hsla(h, neutral ? 0.05 : 0.18, 0.84, 1.0),
+            onLayer0: Qt.hsla(h, neutral ? 0.04 : 0.14, 0.94, 1.0),
+            onLayer1: Qt.hsla(h, neutral ? 0.05 : 0.16, 0.80, 1.0),
+            border: Qt.hsla(h, s * 0.28, 0.42, 0.36)
+        }
+    }
 
     readonly property bool dockPinned: themeHub ? !themeHub.dockAutoHide : true
     property date nowDate: new Date()
@@ -556,6 +706,8 @@ Item {
     component M3DraggableWidget: PanelWindow {
         id: dwWin
         required property string widgetKey
+        property string widgetTitle: widgetKey
+        readonly property var pal: m3Root.widgetPalette(widgetKey)
         required property int defaultX
         required property int defaultY
         required property int baseW
@@ -627,12 +779,25 @@ Item {
                 anchors.fill: parent
                 z: -10
                 cursorShape: dwWin.draggingNow ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                onPressed: {
-                    dwWin.draggingNow = true
-                    dwWin.lastDragMs = Date.now()
-                    dwWin.beginNativeDrag(0, 44, m3Root.sw - 40, m3Root.sh - 40)
+                property real pressLx: 0
+                property real pressLy: 0
+                property bool didDrag: false
+                onPressed: mouse => {
+                    pressLx = mouse.x
+                    pressLy = mouse.y
+                    didDrag = false
                 }
-                onPositionChanged: {
+                onPositionChanged: mouse => {
+                    if (!pressed)
+                        return
+                    if (!didDrag) {
+                        if (Math.abs(mouse.x - pressLx) < 6 && Math.abs(mouse.y - pressLy) < 6)
+                            return
+                        didDrag = true
+                        dwWin.draggingNow = true
+                        dwWin.lastDragMs = Date.now()
+                        dwWin.beginNativeDrag(0, 44, m3Root.sw - 40, m3Root.sh - 40)
+                    }
                     if (!dwWin.draggingNow)
                         return
                     const now = Date.now()
@@ -648,13 +813,17 @@ Item {
                         dwWin.draggingNow = false
                         ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.x)
                         ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.y)
+                    } else if (!didDrag) {
+                        Qt.callLater(() => m3Root.openWidgetColorEditor(dwWin.widgetKey, dwWin.widgetTitle))
                     }
+                    didDrag = false
                 }
                 onCanceled: {
                     if (dwWin.draggingNow) {
                         dwWin.endNativeDrag()
                         dwWin.draggingNow = false
                     }
+                    didDrag = false
                 }
             }
         }
@@ -666,6 +835,60 @@ Item {
             z: 50
 
             HoverHandler { id: dwWinHover }
+
+            MouseArea {
+                id: dwEditClickMa
+                anchors.fill: parent
+                z: 2
+                visible: m3Root.widgetEditMode
+                cursorShape: dwWin.draggingNow ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                property real pressLx: 0
+                property real pressLy: 0
+                property bool didDrag: false
+                onPressed: mouse => {
+                    pressLx = mouse.x
+                    pressLy = mouse.y
+                    didDrag = false
+                }
+                onPositionChanged: mouse => {
+                    if (!pressed)
+                        return
+                    if (!didDrag) {
+                        if (Math.abs(mouse.x - pressLx) < 6 && Math.abs(mouse.y - pressLy) < 6)
+                            return
+                        didDrag = true
+                        dwWin.draggingNow = true
+                        dwWin.lastDragMs = Date.now()
+                        dwWin.beginNativeDrag(0, 44, m3Root.sw - 40, m3Root.sh - 40)
+                    }
+                    if (!dwWin.draggingNow)
+                        return
+                    const now = Date.now()
+                    if ((now - dwWin.lastDragMs) >= 16) {
+                        dwWin.lastDragMs = now
+                        dwWin.stepNativeDrag()
+                    }
+                }
+                onReleased: {
+                    if (dwWin.draggingNow) {
+                        dwWin.stepNativeDrag()
+                        dwWin.endNativeDrag()
+                        dwWin.draggingNow = false
+                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.x)
+                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.y)
+                    } else if (!didDrag) {
+                        Qt.callLater(() => m3Root.openWidgetColorEditor(dwWin.widgetKey, dwWin.widgetTitle))
+                    }
+                    didDrag = false
+                }
+                onCanceled: {
+                    if (dwWin.draggingNow) {
+                        dwWin.endNativeDrag()
+                        dwWin.draggingNow = false
+                    }
+                    didDrag = false
+                }
+            }
 
             Rectangle {
                 anchors.fill: parent
@@ -682,6 +905,24 @@ Item {
                 anchors.topMargin: 8; anchors.rightMargin: 8
                 spacing: 6
                 z: 5
+
+                Rectangle {
+                    visible: m3Root.widgetEditMode
+                    width: 24; height: 24; radius: 12
+                    color: dwWin.pal.synced ? m3Root.colLayer0 : dwWin.pal.primary
+                    border.width: 1; border.color: m3Root.colPrimary
+                    Text {
+                        anchors.centerIn: parent
+                        font.family: m3Root.iconFontName; font.pixelSize: 13
+                        text: m3Root.hasSymbols ? "palette" : "🎨"
+                        color: dwWin.pal.synced ? m3Root.colPrimary : dwWin.pal.onPrimary
+                    }
+                    MouseArea {
+                        id: dwColorPillMa
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: Qt.callLater(() => m3Root.openWidgetColorEditor(dwWin.widgetKey, dwWin.widgetTitle))
+                    }
+                }
 
                 Rectangle {
                     height: 24; width: dwScaleTxt.implicitWidth + 14; radius: 12
@@ -1086,6 +1327,31 @@ Item {
                     }
 
                     Rectangle {
+                        height: 22
+                        width: (TrayService.items && TrayService.items.length > 0) ? (m3BarTrayRow.implicitWidth + 12) : 26
+                        radius: 11
+                        color: (m3Root.trayPopupOpen || m3BarTrayMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Row {
+                            id: m3BarTrayRow
+                            anchors.centerIn: parent; spacing: 3
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                font.family: m3Root.iconFontName; font.pixelSize: 15
+                                text: m3Root.hasSymbols ? (m3Root.trayPopupOpen ? "keyboard_arrow_up" : "keyboard_arrow_down") : (m3Root.trayPopupOpen ? "▴" : "▾")
+                                color: (m3Root.trayPopupOpen || m3BarTrayMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0
+                            }
+                            Text {
+                                visible: !!(TrayService.items && TrayService.items.length > 0)
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: TrayService.items ? String(TrayService.items.length) : "0"
+                                font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
+                                color: (m3Root.trayPopupOpen || m3BarTrayMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0
+                            }
+                        }
+                        MouseArea { id: m3BarTrayMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleTrayPopup()) }
+                    }
+
+                    Rectangle {
                         height: 22; width: 26; radius: 11
                         color: (m3Root.clipboardPopupOpen || m3BarClipMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
                         Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 13; text: m3Root.hasSymbols ? "content_paste" : "📋"; color: (m3Root.clipboardPopupOpen || m3BarClipMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
@@ -1134,7 +1400,9 @@ Item {
     // 2. Draggable Widget 1: UserCardWidget (276 x 252)
     // =========================================================================
     M3DraggableWidget {
+        id: wUserCard
         widgetKey: "userCard"
+        widgetTitle: "User Card"
         defaultX: Math.round(18 * m3Root.uiScale)
         defaultY: 50
         baseW: 276
@@ -1142,12 +1410,12 @@ Item {
 
         Rectangle {
             width: 276; height: 252; radius: 30
-            color: Qt.rgba(m3Root.colLayer1.r, m3Root.colLayer1.g, m3Root.colLayer1.b, 0.72)
-            border.width: 1; border.color: m3Root.colLayer0Border
+            color: Qt.rgba(wUserCard.pal.layer1.r, wUserCard.pal.layer1.g, wUserCard.pal.layer1.b, 0.72)
+            border.width: 1; border.color: wUserCard.pal.border
 
             Rectangle {
                 x: 18; y: 66; width: 240; height: 168; radius: 18
-                color: m3Root.colPrimaryContainer
+                color: wUserCard.pal.primaryContainer
 
                 Column {
                     anchors { top: parent.top; topMargin: 44; left: parent.left; leftMargin: 16; right: parent.right; rightMargin: 16 }
@@ -1155,27 +1423,27 @@ Item {
 
                     Row {
                         width: parent.width; spacing: 6
-                        Text { font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? m3Root.weatherQuip().icon : m3Root.weatherQuip().fb; color: m3Root.colOnPrimaryContainer; opacity: 0.85 }
-                        Text { width: parent.width - 22; elide: Text.ElideRight; text: m3Root.weatherQuip().text; font.family: "Segoe UI"; font.pixelSize: 12; color: m3Root.colOnPrimaryContainer; opacity: 0.88 }
+                        Text { font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? m3Root.weatherQuip().icon : m3Root.weatherQuip().fb; color: wUserCard.pal.onPrimaryContainer; opacity: 0.85 }
+                        Text { width: parent.width - 22; elide: Text.ElideRight; text: m3Root.weatherQuip().text; font.family: "Segoe UI"; font.pixelSize: 12; color: wUserCard.pal.onPrimaryContainer; opacity: 0.88 }
                     }
 
                     Row {
                         width: parent.width; spacing: 8
                         Rectangle {
                             width: parent.width - 96; height: 40; radius: 20
-                            color: ucLockMa.containsMouse ? m3Root.colPrimary : m3Root.colOnPrimaryContainer
+                            color: ucLockMa.containsMouse ? wUserCard.pal.primary : wUserCard.pal.onPrimaryContainer
                             Row {
                                 anchors.centerIn: parent; spacing: 5
-                                Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 16; text: m3Root.hasSymbols ? "lock" : "🔒"; color: m3Root.colPrimaryContainer }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Lock"; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.DemiBold; color: m3Root.colPrimaryContainer }
+                                Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 16; text: m3Root.hasSymbols ? "lock" : "🔒"; color: wUserCard.pal.primaryContainer }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Lock"; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.DemiBold; color: wUserCard.pal.primaryContainer }
                             }
                             MouseArea { id: ucLockMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => SystemControl.lockScreen()) }
                         }
                         Rectangle {
                             width: 40; height: 40; radius: 20
                             color: ucSetMa.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
-                            border.width: 1; border.color: m3Root.colOnPrimaryContainer
-                            Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 17; text: m3Root.hasSymbols ? "widgets" : "⊞"; color: m3Root.colOnPrimaryContainer }
+                            border.width: 1; border.color: wUserCard.pal.onPrimaryContainer
+                            Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 17; text: m3Root.hasSymbols ? "widgets" : "⊞"; color: wUserCard.pal.onPrimaryContainer }
                             MouseArea {
                                 id: ucSetMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: Qt.callLater(() => m3Root.toggleSidebarView("widgets"))
@@ -1184,8 +1452,8 @@ Item {
                         Rectangle {
                             width: 40; height: 40; radius: 20
                             color: ucPwrMa.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
-                            border.width: 1; border.color: m3Root.colOnPrimaryContainer
-                            Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 17; text: m3Root.hasSymbols ? "power_settings_new" : "⏻"; color: m3Root.colOnPrimaryContainer }
+                            border.width: 1; border.color: wUserCard.pal.onPrimaryContainer
+                            Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 17; text: m3Root.hasSymbols ? "power_settings_new" : "⏻"; color: wUserCard.pal.onPrimaryContainer }
                             MouseArea { id: ucPwrMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleQuickPanel(false)) }
                         }
                     }
@@ -1195,13 +1463,13 @@ Item {
             Row {
                 x: 24; y: 18; width: 228; spacing: 12
                 Rectangle {
-                    width: 64; height: 64; radius: 32; color: m3Root.colLayer0; border.width: 2; border.color: m3Root.colPrimary; clip: true
+                    width: 64; height: 64; radius: 32; color: wUserCard.pal.layer0; border.width: 2; border.color: wUserCard.pal.primary; clip: true
                     Image { anchors.fill: parent; anchors.margins: 2; source: "qrc:/qml/icons/author-pfp.png"; fillMode: Image.PreserveAspectCrop; smooth: true }
                 }
                 Column {
                     anchors.top: parent.top; anchors.topMargin: 8; width: 152; spacing: 1
                     Text { width: parent.width; elide: Text.ElideRight; text: (WindowTracker.userName || "User") + "@" + (WindowTracker.machineName || "PC"); font.family: "Segoe UI"; font.pixelSize: 14; font.weight: Font.Bold; color: "#FFFFFF" }
-                    Text { width: parent.width; elide: Text.ElideRight; text: "Up • " + (WindowTracker.uptimeText || "0m"); font.family: "Segoe UI"; font.pixelSize: 11; color: m3Root.colOnLayer1 }
+                    Text { width: parent.width; elide: Text.ElideRight; text: "Up • " + (WindowTracker.uptimeText || "0m"); font.family: "Segoe UI"; font.pixelSize: 11; color: wUserCard.pal.onLayer1 }
                 }
             }
         }
@@ -1211,7 +1479,9 @@ Item {
     // 3. Draggable Widget 2: WorldClockWidget (276 x 252)
     // =========================================================================
     M3DraggableWidget {
+        id: wWorldClock
         widgetKey: "worldClock"
+        widgetTitle: "World Clock"
         defaultX: Math.round(18 * m3Root.uiScale)
         defaultY: Math.round(50 + 264 * m3Root.uiScale)
         baseW: 276
@@ -1219,7 +1489,7 @@ Item {
 
         Rectangle {
             width: 276; height: 252; radius: 30
-            color: m3Root.colPrimaryContainer; border.width: 1; border.color: m3Root.colLayer0Border
+            color: wWorldClock.pal.primaryContainer; border.width: 1; border.color: wWorldClock.pal.border
 
             Column {
                 anchors.fill: parent; anchors.margins: 14; spacing: 8
@@ -1227,13 +1497,13 @@ Item {
                     width: parent.width; height: 28
                     Row {
                         anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 4
-                        Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 18; text: m3Root.hasSymbols ? "location_on" : "📍"; color: m3Root.colOnPrimaryContainer; opacity: 0.7 }
-                        Text { anchors.verticalCenter: parent.verticalCenter; width: 180; elide: Text.ElideRight; text: WeatherService.city || "Local Time"; font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Medium; color: m3Root.colOnPrimaryContainer }
+                        Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 18; text: m3Root.hasSymbols ? "location_on" : "📍"; color: wWorldClock.pal.onPrimaryContainer; opacity: 0.7 }
+                        Text { anchors.verticalCenter: parent.verticalCenter; width: 180; elide: Text.ElideRight; text: WeatherService.city || "Local Time"; font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Medium; color: wWorldClock.pal.onPrimaryContainer }
                     }
                     Rectangle {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; radius: 14
-                        color: Qt.rgba(m3Root.colLayer0.r, m3Root.colLayer0.g, m3Root.colLayer0.b, 0.35)
-                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? "tune" : "⚙"; color: m3Root.colOnSurfaceVariant }
+                        color: Qt.rgba(wWorldClock.pal.layer0.r, wWorldClock.pal.layer0.g, wWorldClock.pal.layer0.b, 0.35)
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? "tune" : "⚙"; color: wWorldClock.pal.onSurfaceVariant }
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                             onClicked: Qt.callLater(() => {
@@ -1245,8 +1515,8 @@ Item {
                 }
                 Column {
                     width: parent.width; spacing: -4
-                    Text { width: parent.width; horizontalAlignment: Text.AlignRight; text: Qt.formatDateTime(m3Root.nowDate, "hh:mm AP"); font.family: "Segoe UI"; font.pixelSize: 38; font.weight: Font.Bold; color: m3Root.colOnPrimaryContainer }
-                    Text { width: parent.width; horizontalAlignment: Text.AlignRight; text: Qt.formatDateTime(m3Root.nowDate, "dddd, MMMM d yyyy"); font.family: "Segoe UI"; font.pixelSize: 11; color: m3Root.colOnPrimaryContainer; opacity: 0.72 }
+                    Text { width: parent.width; horizontalAlignment: Text.AlignRight; text: Qt.formatDateTime(m3Root.nowDate, "hh:mm AP"); font.family: "Segoe UI"; font.pixelSize: 38; font.weight: Font.Bold; color: wWorldClock.pal.onPrimaryContainer }
+                    Text { width: parent.width; horizontalAlignment: Text.AlignRight; text: Qt.formatDateTime(m3Root.nowDate, "dddd, MMMM d yyyy"); font.family: "Segoe UI"; font.pixelSize: 11; color: wWorldClock.pal.onPrimaryContainer; opacity: 0.72 }
                 }
                 Grid {
                     width: parent.width; columns: 2; columnSpacing: 6; rowSpacing: 6
@@ -1256,9 +1526,9 @@ Item {
                             required property var modelData
                             required property int index
                             readonly property var wt: m3Root.fmtWorldTime(m3Root.nowDate, modelData.off)
-                            readonly property color fg: wt.isDay ? m3Root.colOnPrimary : m3Root.colOnLayer0
+                            readonly property color fg: wt.isDay ? wWorldClock.pal.onPrimary : wWorldClock.pal.onLayer0
                             width: 120; height: 54; radius: 14
-                            color: wt.isDay ? m3Root.colPrimary : Qt.rgba(m3Root.colLayer0.r, m3Root.colLayer0.g, m3Root.colLayer0.b, 0.45)
+                            color: wt.isDay ? wWorldClock.pal.primary : Qt.rgba(wWorldClock.pal.layer0.r, wWorldClock.pal.layer0.g, wWorldClock.pal.layer0.b, 0.45)
 
                             Column {
                                 anchors.fill: parent; anchors.margins: 8; spacing: 2
@@ -1298,7 +1568,9 @@ Item {
     // 4. Draggable Widget 3: DigitalClock (Tight 148 x 158 Hitbox!)
     // =========================================================================
     M3DraggableWidget {
+        id: wDigitalClock
         widgetKey: "digitalClock"
+        widgetTitle: "Digital Clock"
         defaultX: Math.max(Math.round(310 * m3Root.uiScale), m3Root.sw - Math.round(440 * m3Root.uiScale)) + Math.round(136 * m3Root.uiScale)
         defaultY: Math.max(46, m3Root.sh - Math.round((158 + 12 + 120 + 12 + 120 + 12 + 120) * m3Root.uiScale) - 76)
         baseW: 148
@@ -1308,16 +1580,16 @@ Item {
             width: 148; height: 158
             Column {
                 anchors.horizontalCenter: parent.horizontalCenter; spacing: -18
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(m3Root.nowDate, "HH"); font.family: "Segoe UI"; font.pixelSize: 58; font.weight: Font.Black; color: m3Root.colPrimary }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(m3Root.nowDate, "mm"); font.family: "Segoe UI"; font.pixelSize: 58; font.weight: Font.Black; color: m3Root.colOnPrimaryContainer }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(m3Root.nowDate, "HH"); font.family: "Segoe UI"; font.pixelSize: 58; font.weight: Font.Black; color: wDigitalClock.pal.primary }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(m3Root.nowDate, "mm"); font.family: "Segoe UI"; font.pixelSize: 58; font.weight: Font.Black; color: wDigitalClock.pal.onPrimaryContainer }
             }
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
-                width: 78; height: 46; radius: 14; color: m3Root.colLayer1; border.width: 1; border.color: m3Root.colLayer0Border
+                width: 78; height: 46; radius: 14; color: wDigitalClock.pal.layer1; border.width: 1; border.color: wDigitalClock.pal.border
                 Column {
                     anchors.centerIn: parent; spacing: 0
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(m3Root.nowDate, "MMM ddd").toUpperCase(); font.family: "Consolas"; font.pixelSize: 10; font.weight: Font.Bold; color: m3Root.colPrimary }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(m3Root.nowDate, "dd"); font.family: "Segoe UI"; font.pixelSize: 20; font.weight: Font.Black; color: m3Root.colOnLayer0 }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(m3Root.nowDate, "MMM ddd").toUpperCase(); font.family: "Consolas"; font.pixelSize: 10; font.weight: Font.Bold; color: wDigitalClock.pal.primary }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDateTime(m3Root.nowDate, "dd"); font.family: "Segoe UI"; font.pixelSize: 20; font.weight: Font.Black; color: wDigitalClock.pal.onLayer0 }
                 }
             }
         }
@@ -1327,7 +1599,9 @@ Item {
     // 5. Draggable Widget 4: MediaWidget (420 x 120, Cookie12Sided Play)
     // =========================================================================
     M3DraggableWidget {
+        id: wMedia
         widgetKey: "media"
+        widgetTitle: "Media Player"
         defaultX: Math.max(Math.round(310 * m3Root.uiScale), m3Root.sw - Math.round(440 * m3Root.uiScale))
         defaultY: Math.max(46, m3Root.sh - Math.round((120 + 12 + 120 + 12 + 120) * m3Root.uiScale) - 76)
         baseW: 420
@@ -1335,7 +1609,7 @@ Item {
 
         Rectangle {
             width: 420; height: 120; radius: 30
-            color: m3Root.colPrimaryContainer; border.width: 1; border.color: m3Root.colLayer0Border; clip: true
+            color: wMedia.pal.primaryContainer; border.width: 1; border.color: wMedia.pal.border; clip: true
 
             Item {
                 x: 10; y: 10; width: 100; height: 100
@@ -1351,7 +1625,7 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     radius: 22
-                    color: m3Root.colLayer1
+                    color: wMedia.pal.layer1
                 }
 
                 Item {
@@ -1377,7 +1651,7 @@ Item {
                     anchors.centerIn: parent
                     font.family: m3Root.iconFontName; font.pixelSize: 36
                     text: m3Root.hasSymbols ? "music_note" : "♫"
-                    color: m3Root.colOnPrimaryContainer; opacity: 0.78
+                    color: wMedia.pal.onPrimaryContainer; opacity: 0.78
                 }
             }
 
@@ -1414,8 +1688,8 @@ Item {
 
                 Column {
                     anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; spacing: 2
-                    Text { width: parent.width; elide: Text.ElideRight; text: (MediaService.hasSession && MediaService.artist !== "") ? MediaService.artist : "Play"; font.family: "Segoe UI"; font.pixelSize: 15; font.weight: Font.DemiBold; color: m3Root.colOnPrimaryContainer }
-                    Text { width: parent.width; elide: Text.ElideRight; text: (MediaService.hasSession && MediaService.title !== "") ? MediaService.title : "Something"; font.family: "Segoe UI"; font.pixelSize: 13; color: m3Root.colOnPrimaryContainer; opacity: 0.65 }
+                    Text { width: parent.width; elide: Text.ElideRight; text: (MediaService.hasSession && MediaService.artist !== "") ? MediaService.artist : "Play"; font.family: "Segoe UI"; font.pixelSize: 15; font.weight: Font.DemiBold; color: wMedia.pal.onPrimaryContainer }
+                    Text { width: parent.width; elide: Text.ElideRight; text: (MediaService.hasSession && MediaService.title !== "") ? MediaService.title : "Something"; font.family: "Segoe UI"; font.pixelSize: 13; color: wMedia.pal.onPrimaryContainer; opacity: 0.65 }
                 }
 
                 Item {
@@ -1440,8 +1714,8 @@ Item {
                             thumbWidth: 3.5
                             thumbHeight: 14
                             thumbGap: 4
-                            activeColor: m3Root.colPrimary
-                            trackColor: Qt.rgba(m3Root.colOnPrimaryContainer.r, m3Root.colOnPrimaryContainer.g, m3Root.colOnPrimaryContainer.b, 0.22)
+                            activeColor: wMedia.pal.primary
+                            trackColor: Qt.rgba(wMedia.pal.onPrimaryContainer.r, wMedia.pal.onPrimaryContainer.g, wMedia.pal.onPrimaryContainer.b, 0.22)
                             value: (MediaService.durationSec > 0) ? Math.max(0, Math.min(1, mwInfoBox.mwLivePos / MediaService.durationSec)) : 0
                             playing: MediaService.hasSession && MediaService.isPlaying
                             interactive: MediaService.canSeek && MediaService.durationSec > 0
@@ -1459,7 +1733,7 @@ Item {
                             Text {
                                 anchors.left: parent.left
                                 font.family: "Segoe UI"; font.pixelSize: 10
-                                color: m3Root.colOnPrimaryContainer; opacity: 0.72
+                                color: wMedia.pal.onPrimaryContainer; opacity: 0.72
                                 text: {
                                     const s = Math.max(0, Math.floor(Number(mwWavySeek.showingOverride ? (mwWavySeek.displayValue * MediaService.durationSec) : mwInfoBox.mwLivePos) || 0))
                                     const m = Math.floor(s / 60)
@@ -1470,7 +1744,7 @@ Item {
                             Text {
                                 anchors.right: parent.right
                                 font.family: "Segoe UI"; font.pixelSize: 10
-                                color: m3Root.colOnPrimaryContainer; opacity: 0.72
+                                color: wMedia.pal.onPrimaryContainer; opacity: 0.72
                                 text: {
                                     const s = Math.max(0, Math.floor(Number(MediaService.durationSec) || 0))
                                     const m = Math.floor(s / 60)
@@ -1486,19 +1760,19 @@ Item {
                     id: mwCtrlPill
                     anchors.right: parent.right; anchors.bottom: parent.bottom
                     width: mwCtrlRow.implicitWidth + 12; height: 44; radius: 22
-                    color: Qt.rgba(m3Root.colOnPrimaryContainer.r, m3Root.colOnPrimaryContainer.g, m3Root.colOnPrimaryContainer.b, 0.12)
+                    color: Qt.rgba(wMedia.pal.onPrimaryContainer.r, wMedia.pal.onPrimaryContainer.g, wMedia.pal.onPrimaryContainer.b, 0.12)
 
                     Row {
                         id: mwCtrlRow; anchors.centerIn: parent; spacing: 4
                         Rectangle {
                             width: 34; height: 34; radius: 17; anchors.verticalCenter: parent.verticalCenter
                             color: mwPrevMa.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
-                            Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 18; text: m3Root.hasSymbols ? "skip_previous" : "⏮"; color: m3Root.colOnPrimaryContainer }
+                            Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 18; text: m3Root.hasSymbols ? "skip_previous" : "⏮"; color: wMedia.pal.onPrimaryContainer }
                             MouseArea { id: mwPrevMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => MediaService.previous()) }
                         }
                         MaterialShapeBadge {
                             anchors.verticalCenter: parent.verticalCenter
-                            shape: MaterialShape.Shape.Cookie12Sided; color: m3Root.colPrimary; colSymbol: m3Root.colOnPrimary
+                            shape: MaterialShape.Shape.Cookie12Sided; color: wMedia.pal.primary; colSymbol: wMedia.pal.onPrimary
                             iconFontFamily: m3Root.iconFontName; useSymbolFont: m3Root.hasSymbols
                             text: MediaService.isPlaying ? "pause" : "play_arrow"; fallbackText: MediaService.isPlaying ? "❚❚" : "▶"
                             iconSize: 22; padding: 9; implicitWidth: 40; implicitHeight: 40
@@ -1507,7 +1781,7 @@ Item {
                         Rectangle {
                             width: 34; height: 34; radius: 17; anchors.verticalCenter: parent.verticalCenter
                             color: mwNextMa.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
-                            Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 18; text: m3Root.hasSymbols ? "skip_next" : "⏭"; color: m3Root.colOnPrimaryContainer }
+                            Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 18; text: m3Root.hasSymbols ? "skip_next" : "⏭"; color: wMedia.pal.onPrimaryContainer }
                             MouseArea { id: mwNextMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => MediaService.next()) }
                         }
                     }
@@ -1520,7 +1794,9 @@ Item {
     // 6. Draggable Widget 5: WeatherWidget (420 x 120, Cookie12Sided Badge)
     // =========================================================================
     M3DraggableWidget {
+        id: wWeather
         widgetKey: "weather"
+        widgetTitle: "Weather"
         defaultX: Math.max(Math.round(310 * m3Root.uiScale), m3Root.sw - Math.round(440 * m3Root.uiScale))
         defaultY: Math.max(46, m3Root.sh - Math.round((120 + 12 + 120) * m3Root.uiScale) - 76)
         baseW: 420
@@ -1528,7 +1804,7 @@ Item {
 
         Rectangle {
             width: 420; height: 120; radius: 30
-            color: m3Root.colPrimaryContainer; border.width: 1; border.color: m3Root.colLayer0Border
+            color: wWeather.pal.primaryContainer; border.width: 1; border.color: wWeather.pal.border
 
             Column {
                 anchors.fill: parent; anchors.margins: 14; spacing: 8
@@ -1536,16 +1812,16 @@ Item {
                     width: parent.width; height: 48
                     Row {
                         anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 12
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: WeatherService.ready ? (WeatherService.temperature + "°C") : "--°C"; font.family: "Segoe UI"; font.pixelSize: 38; font.weight: Font.Bold; color: m3Root.colPrimary }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: WeatherService.ready ? (WeatherService.temperature + "°C") : "--°C"; font.family: "Segoe UI"; font.pixelSize: 38; font.weight: Font.Bold; color: wWeather.pal.primary }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter; width: 195; spacing: -1
-                            Text { width: parent.width; elide: Text.ElideRight; text: WeatherService.conditionText || "Fetching weather..."; font.family: "Segoe UI"; font.pixelSize: 14; font.weight: Font.DemiBold; color: m3Root.colOnPrimaryContainer }
-                            Text { width: parent.width; elide: Text.ElideRight; text: WeatherService.city || "--"; font.family: "Segoe UI"; font.pixelSize: 12; color: m3Root.colOnPrimaryContainer; opacity: 0.65 }
+                            Text { width: parent.width; elide: Text.ElideRight; text: WeatherService.conditionText || "Fetching weather..."; font.family: "Segoe UI"; font.pixelSize: 14; font.weight: Font.DemiBold; color: wWeather.pal.onPrimaryContainer }
+                            Text { width: parent.width; elide: Text.ElideRight; text: WeatherService.city || "--"; font.family: "Segoe UI"; font.pixelSize: 12; color: wWeather.pal.onPrimaryContainer; opacity: 0.65 }
                         }
                     }
                     MaterialShapeBadge {
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        shape: MaterialShape.Shape.Cookie12Sided; color: m3Root.colPrimary; colSymbol: m3Root.colOnPrimary
+                        shape: MaterialShape.Shape.Cookie12Sided; color: wWeather.pal.primary; colSymbol: wWeather.pal.onPrimary
                         iconFontFamily: m3Root.iconFontName; useSymbolFont: m3Root.hasSymbols
                         text: m3Root.wmoSymbol(WeatherService.weatherCode); fallbackText: "☁"
                         iconSize: 24; padding: 10; implicitWidth: 46; implicitHeight: 46
@@ -1563,11 +1839,11 @@ Item {
                         ]
                         delegate: Rectangle {
                             required property var modelData
-                            width: (392 - 18) / 4; height: 36; radius: 14; color: m3Root.colSurfaceVariant
+                            width: (392 - 18) / 4; height: 36; radius: 14; color: wWeather.pal.surfaceVariant
                             Row {
                                 anchors.centerIn: parent; spacing: 5
-                                Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? modelData.ic : modelData.fb; color: m3Root.colPrimary }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.txt; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: m3Root.colOnSurfaceVariant }
+                                Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? modelData.ic : modelData.fb; color: wWeather.pal.primary }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.txt; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: wWeather.pal.onSurfaceVariant }
                             }
                         }
                     }
@@ -1580,7 +1856,9 @@ Item {
     // 7. Draggable Widget 6: ResourcesWidget (420 x 120, 3x M3 Shape Cards)
     // =========================================================================
     M3DraggableWidget {
+        id: wResources
         widgetKey: "resources"
+        widgetTitle: "Resources"
         defaultX: Math.max(Math.round(310 * m3Root.uiScale), m3Root.sw - Math.round(440 * m3Root.uiScale))
         defaultY: Math.max(46, m3Root.sh - Math.round(120 * m3Root.uiScale) - 76)
         baseW: 420
@@ -1590,23 +1868,23 @@ Item {
             width: 420; height: 120; spacing: 12
             Repeater {
                 model: [
-                    { ic: "planner_review", fb: "⚙", val: WindowTracker.cpuUsage + "%", lbl: "CPU", shape: MaterialShape.Shape.Gem, bg: m3Root.colPrimaryContainer, sc: m3Root.colPrimary },
-                    { ic: "memory", fb: "▦", val: WindowTracker.ramUsage + "%", lbl: "RAM", shape: MaterialShape.Shape.Cookie4Sided, bg: m3Root.colSecondaryContainer, sc: m3Root.colSecondary },
-                    { ic: WindowTracker.hasBattery ? "battery_full" : "thermostat", fb: WindowTracker.hasBattery ? "🔋" : "🌡", val: WindowTracker.hasBattery ? (WindowTracker.batteryPercent + "%") : ((WindowTracker.gpuTemp > 0 ? WindowTracker.gpuTemp : WindowTracker.cpuTemp) + "°C"), lbl: WindowTracker.hasBattery ? "Battery" : "Temp", shape: MaterialShape.Shape.Cookie12Sided, bg: m3Root.colTertiaryContainer, sc: m3Root.colTertiary }
+                    { ic: "planner_review", fb: "⚙", val: WindowTracker.cpuUsage + "%", lbl: "CPU", shape: MaterialShape.Shape.Gem, bg: wResources.pal.primaryContainer, sc: wResources.pal.primary },
+                    { ic: "memory", fb: "▦", val: WindowTracker.ramUsage + "%", lbl: "RAM", shape: MaterialShape.Shape.Cookie4Sided, bg: wResources.pal.secondaryContainer, sc: wResources.pal.secondary },
+                    { ic: WindowTracker.hasBattery ? "battery_full" : "thermostat", fb: WindowTracker.hasBattery ? "🔋" : "🌡", val: WindowTracker.hasBattery ? (WindowTracker.batteryPercent + "%") : ((WindowTracker.gpuTemp > 0 ? WindowTracker.gpuTemp : WindowTracker.cpuTemp) + "°C"), lbl: WindowTracker.hasBattery ? "Battery" : "Temp", shape: MaterialShape.Shape.Cookie12Sided, bg: wResources.pal.tertiaryContainer, sc: wResources.pal.tertiary }
                 ]
                 delegate: Rectangle {
                     required property var modelData
-                    width: 132; height: 120; radius: 30; color: modelData.bg; border.width: 1; border.color: m3Root.colLayer0Border
+                    width: 132; height: 120; radius: 30; color: modelData.bg; border.width: 1; border.color: wResources.pal.border
                     MaterialShapeBadge {
                         anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 14
-                        shape: modelData.shape; color: modelData.sc; colSymbol: m3Root.colOnPrimary
+                        shape: modelData.shape; color: modelData.sc; colSymbol: wResources.pal.onPrimary
                         iconFontFamily: m3Root.iconFontName; useSymbolFont: m3Root.hasSymbols
                         text: modelData.ic; fallbackText: modelData.fb; iconSize: 17; padding: 7; implicitWidth: 34; implicitHeight: 34
                     }
                     Column {
                         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 14; spacing: -2
-                        Text { text: modelData.val; font.family: "Segoe UI"; font.pixelSize: 28; font.weight: Font.Bold; color: m3Root.colOnPrimaryContainer }
-                        Text { text: modelData.lbl; font.family: "Segoe UI"; font.pixelSize: 12; color: m3Root.colOnPrimaryContainer; opacity: 0.65 }
+                        Text { text: modelData.val; font.family: "Segoe UI"; font.pixelSize: 28; font.weight: Font.Bold; color: wResources.pal.onPrimaryContainer }
+                        Text { text: modelData.lbl; font.family: "Segoe UI"; font.pixelSize: 12; color: wResources.pal.onPrimaryContainer; opacity: 0.65 }
                     }
                 }
             }
@@ -2984,7 +3262,7 @@ Item {
                                 color: m3Root.colOnLayer0
                             }
                             Text {
-                                text: "Drag widget corners  \u00B7  2x click = 100%"
+                                text: "Drag corners to resize  \u00B7  Click widget for color"
                                 font.family: "Segoe UI"; font.pixelSize: 10
                                 color: m3Root.colOnLayer1; opacity: 0.78
                             }
@@ -3599,7 +3877,9 @@ Item {
     // 12. Extra Draggable Desktop Widgets (CookieClock, Calendar, Notes, Todo)
     // =========================================================================
     M3DraggableWidget {
+        id: wCookieClock
         widgetKey: "cookieClock"
+        widgetTitle: "Cookie Clock"
         defaultX: Math.round(m3Root.sw - 420 * m3Root.uiScale)
         defaultY: 50
         baseW: 184
@@ -3614,7 +3894,9 @@ Item {
         active: m3Root.isWidgetShown("mondClock")
         sourceComponent: Component {
             M3DraggableWidget {
+                id: wMondClock
                 widgetKey: "mondClock"
+                widgetTitle: "Mond Clock"
                 defaultX: Math.round((m3Root.sw - 540 * m3Root.uiScale) * 0.5)
                 defaultY: 74
                 baseW: 540
@@ -3631,7 +3913,9 @@ Item {
         active: m3Root.isWidgetShown("flipClock")
         sourceComponent: Component {
             M3DraggableWidget {
+                id: wFlipClock
                 widgetKey: "flipClock"
+                widgetTitle: "Flip Clock"
                 defaultX: Math.round((m3Root.sw - 344 * m3Root.uiScale) * 0.5)
                 defaultY: 248
                 baseW: 344
@@ -3648,7 +3932,9 @@ Item {
         active: m3Root.isWidgetShown("modularClock")
         sourceComponent: Component {
             M3DraggableWidget {
+                id: wModularClock
                 widgetKey: "modularClock"
+                widgetTitle: "ModularClocks"
                 defaultX: Math.round((m3Root.sw - 400 * m3Root.uiScale) * 0.5)
                 defaultY: 160
                 baseW: 400
@@ -3665,7 +3951,9 @@ Item {
         active: m3Root.isWidgetShown("calendar")
         sourceComponent: Component {
             M3DraggableWidget {
+                id: wCalendar
                 widgetKey: "calendar"
+                widgetTitle: "Calendar"
                 defaultX: Math.round(310 * m3Root.uiScale)
                 defaultY: 50
                 baseW: 276
@@ -3673,33 +3961,33 @@ Item {
 
                 Rectangle {
                     width: 276; height: 260; radius: 28
-                    color: Qt.rgba(m3Root.colLayer1.r, m3Root.colLayer1.g, m3Root.colLayer1.b, 0.78)
-                    border.width: 1; border.color: m3Root.colLayer0Border
+                    color: Qt.rgba(wCalendar.pal.layer1.r, wCalendar.pal.layer1.g, wCalendar.pal.layer1.b, 0.78)
+                    border.width: 1; border.color: wCalendar.pal.border
 
                     Column {
                         anchors.fill: parent; anchors.margins: 16; spacing: 8
                         Item {
                             width: parent.width; height: 26
-                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: Qt.formatDate(new Date(m3Root.calYear, m3Root.calMonth, 1), "MMMM yyyy"); font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Bold; color: m3Root.colOnLayer0 }
+                            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: Qt.formatDate(new Date(m3Root.calYear, m3Root.calMonth, 1), "MMMM yyyy"); font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Bold; color: wCalendar.pal.onLayer0 }
                             Row {
                                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 4
-                                Rectangle { width: 24; height: 24; radius: 12; color: m3Root.colLayer2; Text { anchors.centerIn: parent; text: "‹"; color: m3Root.colOnLayer0; font.weight: Font.Bold } MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (m3Root.calMonth === 0) { m3Root.calMonth = 11; m3Root.calYear -= 1 } else m3Root.calMonth -= 1 } } }
-                                Rectangle { width: 24; height: 24; radius: 12; color: m3Root.colLayer2; Text { anchors.centerIn: parent; text: "›"; color: m3Root.colOnLayer0; font.weight: Font.Bold } MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (m3Root.calMonth === 11) { m3Root.calMonth = 0; m3Root.calYear += 1 } else m3Root.calMonth += 1 } } }
+                                Rectangle { width: 24; height: 24; radius: 12; color: wCalendar.pal.layer2; Text { anchors.centerIn: parent; text: "‹"; color: wCalendar.pal.onLayer0; font.weight: Font.Bold } MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (m3Root.calMonth === 0) { m3Root.calMonth = 11; m3Root.calYear -= 1 } else m3Root.calMonth -= 1 } } }
+                                Rectangle { width: 24; height: 24; radius: 12; color: wCalendar.pal.layer2; Text { anchors.centerIn: parent; text: "›"; color: wCalendar.pal.onLayer0; font.weight: Font.Bold } MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (m3Root.calMonth === 11) { m3Root.calMonth = 0; m3Root.calYear += 1 } else m3Root.calMonth += 1 } } }
                             }
                         }
                         Grid {
                             width: parent.width; columns: 7; rowSpacing: 4; columnSpacing: 2
                             Repeater {
                                 model: ["M", "T", "W", "T", "F", "S", "S"]
-                                delegate: Text { required property string modelData; width: (parent.width - 12) / 7; horizontalAlignment: Text.AlignHCenter; text: modelData; font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold; color: m3Root.colPrimary }
+                                delegate: Text { required property string modelData; width: (parent.width - 12) / 7; horizontalAlignment: Text.AlignHCenter; text: modelData; font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold; color: wCalendar.pal.primary }
                             }
                             Repeater {
                                 model: m3Root.calendarCells
                                 delegate: Rectangle {
                                     required property var modelData
                                     width: (parent.width - 12) / 7; height: 25; radius: 12
-                                    color: modelData.isToday ? m3Root.colPrimary : "transparent"
-                                    Text { anchors.centerIn: parent; text: String(modelData.day); font.family: "Segoe UI"; font.pixelSize: 11; font.weight: modelData.isToday ? Font.Bold : Font.Normal; color: modelData.isToday ? m3Root.colOnPrimary : m3Root.colOnLayer0; opacity: modelData.curMonth ? 1.0 : 0.35 }
+                                    color: modelData.isToday ? wCalendar.pal.primary : "transparent"
+                                    Text { anchors.centerIn: parent; text: String(modelData.day); font.family: "Segoe UI"; font.pixelSize: 11; font.weight: modelData.isToday ? Font.Bold : Font.Normal; color: modelData.isToday ? wCalendar.pal.onPrimary : wCalendar.pal.onLayer0; opacity: modelData.curMonth ? 1.0 : 0.35 }
                                 }
                             }
                         }
@@ -3715,6 +4003,7 @@ Item {
             M3DraggableWidget {
                 id: m3NotesWidget
                 widgetKey: "notes"
+                widgetTitle: "Quick Notes"
                 allowFocus: true
                 defaultX: Math.round(310 * m3Root.uiScale)
                 defaultY: Math.round(330 * m3Root.uiScale)
@@ -3723,19 +4012,19 @@ Item {
 
                 Rectangle {
                     width: 276; height: 210; radius: 28
-                    color: Qt.rgba(m3Root.colLayer1.r, m3Root.colLayer1.g, m3Root.colLayer1.b, 0.78)
-                    border.width: 1; border.color: m3Root.colLayer0Border
+                    color: Qt.rgba(m3NotesWidget.pal.layer1.r, m3NotesWidget.pal.layer1.g, m3NotesWidget.pal.layer1.b, 0.78)
+                    border.width: 1; border.color: m3NotesWidget.pal.border
 
                     Column {
                         anchors.fill: parent; anchors.margins: 16; spacing: 8
                         Row {
                             spacing: 8
-                            Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 17; text: m3Root.hasSymbols ? "sticky_note_2" : "📝"; color: m3Root.colPrimary }
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: "Quick Notes"; font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Bold; color: m3Root.colOnLayer0 }
+                            Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 17; text: m3Root.hasSymbols ? "sticky_note_2" : "📝"; color: m3NotesWidget.pal.primary }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "Quick Notes"; font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Bold; color: m3NotesWidget.pal.onLayer0 }
                         }
                         Rectangle {
-                            width: parent.width; height: parent.height - 32; radius: 16; color: m3Root.colLayer0; clip: true
-                            border.width: m3NotesEdit.activeFocus ? 1 : 0; border.color: m3Root.colPrimary
+                            width: parent.width; height: parent.height - 32; radius: 16; color: m3NotesWidget.pal.layer0; clip: true
+                            border.width: m3NotesEdit.activeFocus ? 1 : 0; border.color: m3NotesWidget.pal.primary
 
                             MouseArea {
                                 anchors.fill: parent
@@ -3754,10 +4043,10 @@ Item {
                                 wrapMode: TextEdit.Wrap
                                 selectByMouse: true
                                 activeFocusOnPress: true
-                                font.family: "Segoe UI"; font.pixelSize: 12; color: m3Root.colOnLayer0
+                                font.family: "Segoe UI"; font.pixelSize: 12; color: m3NotesWidget.pal.onLayer0
                                 text: ConfigStore.stringValue("m3.notes.text", "")
                                 onTextChanged: ConfigStore.set("m3.notes.text", text)
-                                Text { visible: parent.text === ""; text: "Click to write..."; font.family: "Segoe UI"; font.pixelSize: 12; color: m3Root.colOnLayer1; opacity: 0.5 }
+                                Text { visible: parent.text === ""; text: "Click to write..."; font.family: "Segoe UI"; font.pixelSize: 12; color: m3NotesWidget.pal.onLayer1; opacity: 0.5 }
                             }
                         }
                     }
@@ -3770,7 +4059,9 @@ Item {
         active: m3Root.isWidgetShown("todo")
         sourceComponent: Component {
             M3DraggableWidget {
+                id: wTodo
                 widgetKey: "todo"
+                widgetTitle: "Todo & Pomodoro"
                 defaultX: Math.round(310 * m3Root.uiScale)
                 defaultY: Math.round(560 * m3Root.uiScale)
                 baseW: 276
@@ -3778,8 +4069,8 @@ Item {
 
                 Rectangle {
                     width: 276; height: 240; radius: 28
-                    color: Qt.rgba(m3Root.colLayer1.r, m3Root.colLayer1.g, m3Root.colLayer1.b, 0.78)
-                    border.width: 1; border.color: m3Root.colLayer0Border
+                    color: Qt.rgba(wTodo.pal.layer1.r, wTodo.pal.layer1.g, wTodo.pal.layer1.b, 0.78)
+                    border.width: 1; border.color: wTodo.pal.border
 
                     Column {
                         anchors.fill: parent; anchors.margins: 16; spacing: 8
@@ -3787,33 +4078,33 @@ Item {
                             width: parent.width; height: 26
                             Row {
                                 anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                                Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 17; text: m3Root.hasSymbols ? "checklist" : "☑"; color: m3Root.colPrimary }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Todo (" + m3Root.m3Todos.length + ")"; font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Bold; color: m3Root.colOnLayer0 }
+                                Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 17; text: m3Root.hasSymbols ? "checklist" : "☑"; color: wTodo.pal.primary }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Todo (" + m3Root.m3Todos.length + ")"; font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Bold; color: wTodo.pal.onLayer0 }
                             }
                             Rectangle {
                                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                                width: 72; height: 24; radius: 12; color: m3Root.pomoRunning ? m3Root.colPrimary : m3Root.colLayer2
-                                Text { anchors.centerIn: parent; text: m3Root.fmtPomo(m3Root.pomoSeconds); font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold; color: m3Root.pomoRunning ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                                width: 72; height: 24; radius: 12; color: m3Root.pomoRunning ? wTodo.pal.primary : wTodo.pal.layer2
+                                Text { anchors.centerIn: parent; text: m3Root.fmtPomo(m3Root.pomoSeconds); font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold; color: m3Root.pomoRunning ? wTodo.pal.onPrimary : wTodo.pal.onLayer0 }
                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: m3Root.pomoRunning = !m3Root.pomoRunning }
                             }
                         }
                         ListView {
                             width: parent.width; height: parent.height - 34; spacing: 5; clip: true
                             model: m3Root.m3Todos
-                            Text { visible: m3Root.m3Todos.length === 0; anchors.centerIn: parent; text: "Add tasks in Control Center"; font.family: "Segoe UI"; font.pixelSize: 11; color: m3Root.colOnLayer1; opacity: 0.7 }
+                            Text { visible: m3Root.m3Todos.length === 0; anchors.centerIn: parent; text: "Add tasks in Control Center"; font.family: "Segoe UI"; font.pixelSize: 11; color: wTodo.pal.onLayer1; opacity: 0.7 }
                             delegate: Rectangle {
                                 required property var modelData
                                 required property int index
-                                width: ListView.view.width; height: 32; radius: 12; color: m3Root.colLayer2
+                                width: ListView.view.width; height: 32; radius: 12; color: wTodo.pal.layer2
                                 Row {
                                     anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
                                     Rectangle {
                                         width: 16; height: 16; radius: 8; anchors.verticalCenter: parent.verticalCenter
-                                        color: modelData.done ? m3Root.colPrimary : "transparent"; border.width: 2; border.color: m3Root.colPrimary
-                                        Text { visible: !!modelData.done; anchors.centerIn: parent; text: "✓"; font.pixelSize: 9; font.weight: Font.Bold; color: m3Root.colOnPrimary }
+                                        color: modelData.done ? wTodo.pal.primary : "transparent"; border.width: 2; border.color: wTodo.pal.primary
+                                        Text { visible: !!modelData.done; anchors.centerIn: parent; text: "✓"; font.pixelSize: 9; font.weight: Font.Bold; color: wTodo.pal.onPrimary }
                                         MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: m3Root.toggleTodo(index) }
                                     }
-                                    Text { width: parent.width - 26; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: modelData.text || ""; font.family: "Segoe UI"; font.pixelSize: 11; font.strikeout: !!modelData.done; color: m3Root.colOnLayer0; opacity: modelData.done ? 0.5 : 1.0 }
+                                    Text { width: parent.width - 26; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: modelData.text || ""; font.family: "Segoe UI"; font.pixelSize: 11; font.strikeout: !!modelData.done; color: wTodo.pal.onLayer0; opacity: modelData.done ? 0.5 : 1.0 }
                                 }
                             }
                         }
@@ -3829,6 +4120,8 @@ Item {
     Loader { active: m3Root.sessionScreenOpen; sourceComponent: Component { M3SessionScreen { m3Root: shellRef } } }
     Loader { active: m3Root.mediaPopupOpen; sourceComponent: Component { M3MediaPopup { m3Root: shellRef } } }
     Loader { active: m3Root.clipboardPopupOpen; sourceComponent: Component { M3ClipboardPopup { m3Root: shellRef } } }
+    Loader { active: m3Root.trayPopupOpen; sourceComponent: Component { M3TrayPopup { m3Root: shellRef } } }
+    Loader { active: m3Root.colorModalOpen; sourceComponent: Component { M3WidgetColorModal { m3Root: shellRef } } }
     Loader { active: m3Root.presetStoreMounted; sourceComponent: Component { M3PresetStoreModal { m3Root: shellRef } } }
     Loader { active: m3Root.dockMenuMounted; sourceComponent: Component { M3DockMenuPopup { m3Root: shellRef } } }
     M3OsdPopup { m3Root: shellRef }
