@@ -499,6 +499,66 @@ PanelWindow {
                                     })
                                 }
                             }
+
+                            // Live Window Preview (Standalone Dock)
+                            Rectangle {
+                                width: parent.width; height: 48; radius: 14
+                                color: m3Root.colLayer0
+                                Row {
+                                    anchors { left: parent.left; leftMargin: 12; right: prevStSwitch.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                    Column {
+                                        width: parent.width; spacing: 1
+                                        Text { text: "Live Window Preview (Standalone)"; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.DemiBold; color: m3Root.colOnLayer0 }
+                                        Text { width: parent.width; elide: Text.ElideRight; text: "DWM thumbnail on hover when Dock is separate"; font.family: "Segoe UI"; font.pixelSize: 10; color: m3Root.colOnLayer1; opacity: 0.72 }
+                                    }
+                                }
+                                Rectangle {
+                                    id: prevStSwitch
+                                    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                                    width: 44; height: 24; radius: 12
+                                    color: m3Root.previewStandalone ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                                    Rectangle {
+                                        width: 18; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter
+                                        x: m3Root.previewStandalone ? 23 : 3
+                                        color: m3Root.previewStandalone ? m3Root.colOnPrimary : m3Root.colOnLayer1
+                                        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: m3Root.setPreviewStandalone(!m3Root.previewStandalone)
+                                }
+                            }
+
+                            // Live Window Preview (Unified Bar + Dock)
+                            Rectangle {
+                                width: parent.width; height: 48; radius: 14
+                                color: m3Root.colLayer0
+                                Row {
+                                    anchors { left: parent.left; leftMargin: 12; right: prevUniSwitch.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                    Column {
+                                        width: parent.width; spacing: 1
+                                        Text { text: "Live Window Preview (Unified)"; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.DemiBold; color: m3Root.colOnLayer0 }
+                                        Text { width: parent.width; elide: Text.ElideRight; text: "DWM thumbnail on hover when Bar + Dock are merged"; font.family: "Segoe UI"; font.pixelSize: 10; color: m3Root.colOnLayer1; opacity: 0.72 }
+                                    }
+                                }
+                                Rectangle {
+                                    id: prevUniSwitch
+                                    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                                    width: 44; height: 24; radius: 12
+                                    color: m3Root.previewUnified ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                                    Rectangle {
+                                        width: 18; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter
+                                        x: m3Root.previewUnified ? 23 : 3
+                                        color: m3Root.previewUnified ? m3Root.colOnPrimary : m3Root.colOnLayer1
+                                        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: m3Root.setPreviewUnified(!m3Root.previewUnified)
+                                }
+                            }
                         }
                     }
 
@@ -530,6 +590,36 @@ PanelWindow {
                                     text: "Appearance & Widgets"
                                     font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Bold
                                     color: m3Root.colOnLayer0
+                                }
+                            }
+
+                            // Start with Windows (Global across all themes)
+                            Rectangle {
+                                width: parent.width; height: 48; radius: 14
+                                color: m3Root.colLayer0
+                                Row {
+                                    anchors { left: parent.left; leftMargin: 12; right: startupSwitch.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                    Column {
+                                        width: parent.width; spacing: 1
+                                        Text { text: "Start with Windows"; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.DemiBold; color: m3Root.colOnLayer0 }
+                                        Text { width: parent.width; elide: Text.ElideRight; text: "Launch SekaiDesk on login · shared across all themes"; font.family: "Segoe UI"; font.pixelSize: 10; color: m3Root.colOnLayer1; opacity: 0.72 }
+                                    }
+                                }
+                                Rectangle {
+                                    id: startupSwitch
+                                    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                                    width: 44; height: 24; radius: 12
+                                    color: SystemControl.launchAtStartup ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                                    Rectangle {
+                                        width: 18; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter
+                                        x: SystemControl.launchAtStartup ? 23 : 3
+                                        color: SystemControl.launchAtStartup ? m3Root.colOnPrimary : m3Root.colOnLayer1
+                                        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: Qt.callLater(() => SystemControl.toggleLaunchAtStartup())
                                 }
                             }
 

@@ -209,6 +209,7 @@ Item {
         settingsModalOpen = false
         presetStoreOpen = false
         dockMenuOpen = false
+        closeDockPreview()
     }
 
     function toggleSettingsModal() {
@@ -613,6 +614,107 @@ Item {
     }
     function setMediaAutoHide(v) { ConfigStore.set("m3.media.autoHide", !!v); prefsRev += 1 }
     function setCornersEnabled(v) { ConfigStore.set("m3.corners.enabled", !!v); prefsRev += 1 }
+
+    // Live DWM Window Preview Preferences (both default OFF) & State
+    readonly property bool previewStandalone: {
+        const _r = prefsRev
+        const _t = widgetResetGen
+        return ConfigStore.boolValue("m3.dock.previewStandalone", false)
+    }
+    readonly property bool previewUnified: {
+        const _r = prefsRev
+        const _t = widgetResetGen
+        return ConfigStore.boolValue("m3.dock.previewUnified", false)
+    }
+    function setPreviewStandalone(v) {
+        ConfigStore.set("m3.dock.previewStandalone", !!v)
+        prefsRev += 1
+        if (!v && !unifiedBarDock) closeDockPreview()
+    }
+    function setPreviewUnified(v) {
+        ConfigStore.set("m3.dock.previewUnified", !!v)
+        prefsRev += 1
+        if (!v && unifiedBarDock) closeDockPreview()
+    }
+
+    property string previewTarget: ""
+    property string previewAppName: ""
+    property var previewWindows: []
+    property int previewAnchorX: 960
+    property int previewAnchorY: 540
+    property bool previewCardHovered: false
+    property bool previewMounted: false
+    readonly property bool previewActive: previewTarget !== "" && (previewWindows || []).length > 0
+
+    property string _pendPrevTarget: ""
+    property string _pendPrevName: ""
+    property int _pendPrevX: 960
+    property int _pendPrevY: 540
+
+    Timer {
+        id: m3PreviewShowTimer
+        interval: 220
+        repeat: false
+        onTriggered: {
+            if (m3Root._pendPrevTarget === "")
+                return
+            const wins = WindowTracker.windowsForTarget(m3Root._pendPrevTarget) || []
+            if (wins.length === 0)
+                return
+            m3Root.previewMounted = true
+            m3Root.previewTarget = m3Root._pendPrevTarget
+            m3Root.previewAppName = m3Root._pendPrevName
+            m3Root.previewAnchorX = m3Root._pendPrevX
+            m3Root.previewAnchorY = m3Root._pendPrevY
+            m3Root.previewWindows = wins
+        }
+    }
+    Timer {
+        id: m3PreviewHideTimer
+        interval: 240
+        repeat: false
+        onTriggered: {
+            if (!m3Root.previewCardHovered)
+                m3Root.closeDockPreview()
+        }
+    }
+
+    function scheduleDockPreview(target, name, ax, ay, isUnifiedSource) {
+        const enabled = isUnifiedSource ? previewUnified : previewStandalone
+        if (!enabled || !target || target === "")
+            return
+        m3PreviewHideTimer.stop()
+        _pendPrevTarget = target
+        _pendPrevName = name || "App"
+        _pendPrevX = ax
+        _pendPrevY = ay
+        if (previewActive && previewTarget === target) {
+            previewAnchorX = ax
+            previewAnchorY = ay
+            previewWindows = WindowTracker.windowsForTarget(target) || []
+            return
+        }
+        m3PreviewShowTimer.restart()
+    }
+    function keepDockPreviewOpen() { m3PreviewHideTimer.stop() }
+    function cancelDockPreviewSoon() {
+        m3PreviewShowTimer.stop()
+        _pendPrevTarget = ""
+        m3PreviewHideTimer.restart()
+    }
+    function refreshDockPreview() {
+        if (previewTarget === "") return
+        const wins = WindowTracker.windowsForTarget(previewTarget) || []
+        if (wins.length === 0) closeDockPreview()
+        else previewWindows = wins
+    }
+    function closeDockPreview() {
+        m3PreviewShowTimer.stop()
+        m3PreviewHideTimer.stop()
+        _pendPrevTarget = ""
+        previewTarget = ""
+        previewWindows = []
+    }
 
     function barPopupX(popW, align) {
         if (barEdge === "left")
@@ -1135,13 +1237,19 @@ Item {
         readonly property bool barEdgeHovered: isBot ? WindowTracker.bottomEdgeHovered
             : (isLeft ? WindowTracker.leftEdgeHovered
                 : (isRight ? WindowTracker.rightEdgeHovered : WindowTracker.topEdgeHovered))
-        readonly property bool anyBarPopupOpen: m3Root.sidebarOpen || m3Root.weatherPopupOpen || m3Root.calendarPopupOpen || m3Root.wallpaperPickerOpen || m3Root.mediaPopupOpen || m3Root.clipboardPopupOpen || m3Root.trayPopupOpen || m3Root.presetStoreOpen || m3Root.settingsModalOpen || m3Root.launcherOpen || m3Root.dockMenuOpen
+        readonly property bool anyBarPopupOpen: m3Root.sidebarOpen || m3Root.weatherPopupOpen || m3Root.calendarPopupOpen || m3Root.wallpaperPickerOpen || m3Root.mediaPopupOpen || m3Root.clipboardPopupOpen || m3Root.trayPopupOpen || m3Root.presetStoreOpen || m3Root.settingsModalOpen || m3Root.launcherOpen || m3Root.dockMenuOpen || m3Root.previewActive
+        property int uniDragFromIdx: -1
+        property int uniDragToIdx: -1
+        property real uniDragStartAxis: 0
+        property real uniDragDelta: 0
+        property bool uniDragActive: false
         readonly property bool barShouldHide: m3Root.fullscreenActive
             || (m3Root.barAutoHide
                 && barEdgeOverlap
                 && !barEdgeHovered
                 && !m3BarHover.hovered
-                && !anyBarPopupOpen)
+                && !anyBarPopupOpen
+                && !m3BarWin.uniDragActive)
         readonly property bool motionOut: m3Root.themeHub ? m3Root.themeHub.motionBarOut : false
 
         property real barHideK: (barShouldHide || motionOut) ? 1.0 : 0.0
@@ -1757,57 +1865,128 @@ Item {
                     }
                 }
 
-                // Center App Taskbar Row
+                // Center App Taskbar Row (Drag-to-Reorder + Live Preview)
                 Flickable {
                     id: m3UniHAppsFlick
                     anchors.left: m3UniHLeftRow.right; anchors.leftMargin: 14
                     anchors.right: m3UniHRightRow.left; anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
                     height: 46
-                    contentWidth: Math.max(width, m3UniHAppsRow.implicitWidth)
+                    interactive: !m3BarWin.uniDragActive
+                    contentWidth: Math.max(width, m3UniHAppsHost.width)
                     contentHeight: height
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
 
-                    Row {
-                        id: m3UniHAppsRow
-                        x: m3UniHAppsRow.implicitWidth < m3UniHAppsFlick.width ? Math.round((m3UniHAppsFlick.width - m3UniHAppsRow.implicitWidth) * 0.5) : 0
+                    Item {
+                        id: m3UniHAppsHost
+                        readonly property int slotStep: 48
+                        readonly property int appCnt: (m3Root.m3DockApps || []).length
+                        width: Math.max(slotStep, appCnt * slotStep)
+                        height: 44
+                        x: width < m3UniHAppsFlick.width ? Math.round((m3UniHAppsFlick.width - width) * 0.5) : 0
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
 
                         Repeater {
                             model: m3Root.m3DockApps
-                            delegate: Rectangle {
-                                id: m3UniHAppTile
+                            delegate: Item {
+                                id: m3UniHAppSlot
                                 required property var modelData
-                                width: 42; height: 42; radius: 13
-                                color: m3UniHAppMa.containsMouse ? m3Root.colLayer2 : (modelData.active ? m3Root.colPrimaryContainer : "transparent")
-                                border.width: modelData.active ? 1 : 0
-                                border.color: Qt.rgba(m3Root.colPrimary.r, m3Root.colPrimary.g, m3Root.colPrimary.b, 0.55)
+                                required property int index
 
-                                Image {
-                                    anchors.centerIn: parent
-                                    width: 28; height: 28
-                                    asynchronous: true; cache: true; smooth: true; mipmap: true
-                                    sourceSize: Qt.size(64, 64)
-                                    fillMode: Image.PreserveAspectFit
-                                    source: modelData.target ? ("image://winicon/" + encodeURIComponent(modelData.target)) : ""
+                                readonly property bool isDraggingThis: m3BarWin.uniDragActive && m3BarWin.uniDragFromIdx === index
+                                readonly property real slotOffset: {
+                                    if (!m3BarWin.uniDragActive || m3BarWin.uniDragFromIdx < 0 || index === m3BarWin.uniDragFromIdx)
+                                        return 0
+                                    if (m3BarWin.uniDragFromIdx < m3BarWin.uniDragToIdx && index > m3BarWin.uniDragFromIdx && index <= m3BarWin.uniDragToIdx)
+                                        return -m3UniHAppsHost.slotStep
+                                    if (m3BarWin.uniDragFromIdx > m3BarWin.uniDragToIdx && index >= m3BarWin.uniDragToIdx && index < m3BarWin.uniDragFromIdx)
+                                        return m3UniHAppsHost.slotStep
+                                    return 0
+                                }
+
+                                x: isDraggingThis
+                                   ? Math.max(-8, Math.min(m3UniHAppsHost.width - width + 8, index * m3UniHAppsHost.slotStep + m3BarWin.uniDragDelta))
+                                   : (index * m3UniHAppsHost.slotStep + slotOffset)
+                                y: 1
+                                width: m3UniHAppsHost.slotStep
+                                height: 42
+                                z: isDraggingThis ? 10 : (m3UniHAppMa.containsMouse ? 4 : 1)
+
+                                Behavior on x {
+                                    enabled: !m3UniHAppSlot.isDraggingThis
+                                    NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
                                 }
 
                                 Rectangle {
-                                    visible: !!modelData.running
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    anchors.bottom: parent.bottom; anchors.bottomMargin: 2
-                                    width: modelData.active ? 14 : 6; height: 3; radius: 1.5
-                                    color: modelData.active ? m3Root.colPrimary : m3Root.colOnLayer1
+                                    anchors.centerIn: parent
+                                    width: 42; height: 42; radius: 13
+                                    scale: m3UniHAppSlot.isDraggingThis ? 1.12 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                    color: m3UniHAppSlot.isDraggingThis
+                                           ? m3Root.colPrimaryContainer
+                                           : (m3UniHAppMa.containsMouse ? m3Root.colLayer2 : (modelData.active ? m3Root.colPrimaryContainer : "transparent"))
+                                    border.width: modelData.active ? 1 : 0
+                                    border.color: Qt.rgba(m3Root.colPrimary.r, m3Root.colPrimary.g, m3Root.colPrimary.b, 0.55)
+
+                                    Image {
+                                        anchors.centerIn: parent
+                                        width: 28; height: 28
+                                        asynchronous: true; cache: true; smooth: true; mipmap: true
+                                        sourceSize: Qt.size(64, 64)
+                                        fillMode: Image.PreserveAspectFit
+                                        source: modelData.target ? ("image://winicon/" + encodeURIComponent(modelData.target)) : ""
+                                    }
+
+                                    Rectangle {
+                                        visible: !!modelData.running
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        anchors.bottom: parent.bottom; anchors.bottomMargin: 2
+                                        width: modelData.active ? 14 : 6; height: 3; radius: 1.5
+                                        color: modelData.active ? m3Root.colPrimary : m3Root.colOnLayer1
+                                    }
                                 }
 
                                 MouseArea {
                                     id: m3UniHAppMa
                                     anchors.fill: parent; hoverEnabled: true
+                                    preventStealing: m3BarWin.uniDragActive
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: mouse => {
+                                    cursorShape: m3UniHAppSlot.isDraggingThis ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+
+                                    onEntered: {
+                                        if (modelData.running && !m3BarWin.uniDragActive) {
+                                            const pt = m3UniHAppSlot.mapToItem(m3BarWin.contentItem, m3UniHAppSlot.width * 0.5, m3UniHAppSlot.height * 0.5)
+                                            m3Root.scheduleDockPreview(modelData.target || "", modelData.name || "App", m3BarWin.targetX + Math.round(pt.x), m3BarWin.targetY + Math.round(pt.y), true)
+                                        }
+                                    }
+                                    onExited: m3Root.cancelDockPreviewSoon()
+
+                                    onPressed: mouse => {
+                                        m3Root.closeDockPreview()
+                                        if (mouse.button === Qt.LeftButton) {
+                                            const pt = m3UniHAppSlot.mapToItem(m3UniHAppsHost, mouse.x, mouse.y)
+                                            m3BarWin.uniDragFromIdx = index
+                                            m3BarWin.uniDragToIdx = index
+                                            m3BarWin.uniDragStartAxis = pt.x
+                                            m3BarWin.uniDragDelta = 0
+                                            m3BarWin.uniDragActive = false
+                                        }
+                                    }
+                                    onPositionChanged: mouse => {
+                                        if (m3BarWin.uniDragFromIdx === index && (mouse.buttons & Qt.LeftButton)) {
+                                            const pt = m3UniHAppSlot.mapToItem(m3UniHAppsHost, mouse.x, mouse.y)
+                                            const d = pt.x - m3BarWin.uniDragStartAxis
+                                            if (!m3BarWin.uniDragActive && Math.abs(d) > 7)
+                                                m3BarWin.uniDragActive = true
+                                            if (m3BarWin.uniDragActive) {
+                                                m3BarWin.uniDragDelta = d
+                                                const cnt = m3UniHAppsHost.appCnt
+                                                m3BarWin.uniDragToIdx = Math.max(0, Math.min(cnt - 1, Math.round(index + d / m3UniHAppsHost.slotStep)))
+                                            }
+                                        }
+                                    }
+                                    onReleased: mouse => {
                                         if (mouse.button === Qt.RightButton) {
                                             const snap = {
                                                 name: modelData.name || modelData.target || "App",
@@ -1817,15 +1996,39 @@ Item {
                                                 running: !!modelData.running,
                                                 active: !!modelData.active
                                             }
-                                            const pt = m3UniHAppTile.mapToItem(m3BarWin.contentItem, m3UniHAppTile.width * 0.5, m3UniHAppTile.height * 0.5)
+                                            const pt = m3UniHAppSlot.mapToItem(m3BarWin.contentItem, m3UniHAppSlot.width * 0.5, m3UniHAppSlot.height * 0.5)
                                             Qt.callLater(() => m3Root.openDockMenu(snap, m3BarWin.targetX + Math.round(pt.x), m3BarWin.targetY + Math.round(pt.y)))
-                                        } else {
-                                            const tgt = modelData.target || ""; const args = modelData.args || ""
-                                            const run = !!modelData.running
-                                            Qt.callLater(() => {
-                                                if (run) WindowTracker.activateOrToggle(tgt)
-                                                else AppLauncher.launch(tgt, args)
-                                            })
+                                            return
+                                        }
+                                        if (mouse.button === Qt.LeftButton) {
+                                            const wasDrag = m3BarWin.uniDragActive
+                                            const fromI = m3BarWin.uniDragFromIdx
+                                            const toI = m3BarWin.uniDragToIdx
+                                            m3BarWin.uniDragFromIdx = -1
+                                            m3BarWin.uniDragToIdx = -1
+                                            m3BarWin.uniDragDelta = 0
+                                            m3BarWin.uniDragActive = false
+                                            if (wasDrag) {
+                                                if (fromI >= 0 && toI >= 0 && fromI !== toI) {
+                                                    const appsSnap = (m3Root.m3DockApps || []).slice(0)
+                                                    Qt.callLater(() => AppLauncher.reorderDock(appsSnap, fromI, toI))
+                                                }
+                                            } else {
+                                                const tgt = modelData.target || ""; const args = modelData.args || ""
+                                                const run = !!modelData.running
+                                                Qt.callLater(() => {
+                                                    if (run) WindowTracker.activateOrToggle(tgt)
+                                                    else AppLauncher.launch(tgt, args)
+                                                })
+                                            }
+                                        }
+                                    }
+                                    onCanceled: {
+                                        if (m3BarWin.uniDragFromIdx === index) {
+                                            m3BarWin.uniDragFromIdx = -1
+                                            m3BarWin.uniDragToIdx = -1
+                                            m3BarWin.uniDragDelta = 0
+                                            m3BarWin.uniDragActive = false
                                         }
                                     }
                                 }
@@ -1972,60 +2175,130 @@ Item {
                     Rectangle { width: 28; height: 1; anchors.horizontalCenter: parent.horizontalCenter; color: m3Root.colLayer0Border }
                 }
 
-                // Center Scrollable Ubuntu App Dock Column
+                // Center Scrollable Ubuntu App Dock Column (Drag-to-Reorder + Live Preview)
                 Flickable {
                     id: m3UniVAppsFlick
                     anchors.top: m3UniVTopCluster.bottom; anchors.topMargin: 8
                     anchors.bottom: m3UniVBotCluster.top; anchors.bottomMargin: 8
                     anchors.left: parent.left; anchors.right: parent.right
+                    interactive: !m3BarWin.uniDragActive
                     contentWidth: width
-                    contentHeight: Math.max(height, m3UniVAppsCol.implicitHeight)
+                    contentHeight: Math.max(height, m3UniVAppsHost.height)
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
 
-                    Column {
-                        id: m3UniVAppsCol
+                    Item {
+                        id: m3UniVAppsHost
+                        readonly property int slotStep: 50
+                        readonly property int appCnt: (m3Root.m3DockApps || []).length
+                        width: 48
+                        height: Math.max(slotStep, appCnt * slotStep)
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: m3UniVAppsCol.implicitHeight < m3UniVAppsFlick.height ? Math.round((m3UniVAppsFlick.height - m3UniVAppsCol.implicitHeight) * 0.5) : 0
-                        spacing: 6
+                        y: height < m3UniVAppsFlick.height ? Math.round((m3UniVAppsFlick.height - height) * 0.5) : 0
 
                         Repeater {
                             model: m3Root.m3DockApps
-                            delegate: Rectangle {
-                                id: m3UniVAppTile
+                            delegate: Item {
+                                id: m3UniVAppSlot
                                 required property var modelData
-                                width: 44; height: 44; radius: 14
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                color: m3UniVAppMa.containsMouse ? m3Root.colLayer2 : (modelData.active ? m3Root.colPrimaryContainer : "transparent")
-                                border.width: modelData.active ? 1 : 0
-                                border.color: Qt.rgba(m3Root.colPrimary.r, m3Root.colPrimary.g, m3Root.colPrimary.b, 0.55)
+                                required property int index
 
-                                Image {
-                                    anchors.centerIn: parent
-                                    width: 30; height: 30
-                                    asynchronous: true; cache: true; smooth: true; mipmap: true
-                                    sourceSize: Qt.size(64, 64)
-                                    fillMode: Image.PreserveAspectFit
-                                    source: modelData.target ? ("image://winicon/" + encodeURIComponent(modelData.target)) : ""
+                                readonly property bool isDraggingThis: m3BarWin.uniDragActive && m3BarWin.uniDragFromIdx === index
+                                readonly property real slotOffset: {
+                                    if (!m3BarWin.uniDragActive || m3BarWin.uniDragFromIdx < 0 || index === m3BarWin.uniDragFromIdx)
+                                        return 0
+                                    if (m3BarWin.uniDragFromIdx < m3BarWin.uniDragToIdx && index > m3BarWin.uniDragFromIdx && index <= m3BarWin.uniDragToIdx)
+                                        return -m3UniVAppsHost.slotStep
+                                    if (m3BarWin.uniDragFromIdx > m3BarWin.uniDragToIdx && index >= m3BarWin.uniDragToIdx && index < m3BarWin.uniDragFromIdx)
+                                        return m3UniVAppsHost.slotStep
+                                    return 0
                                 }
 
-                                // Outer-edge running pip (Ubuntu dash style)
+                                x: 2
+                                y: isDraggingThis
+                                   ? Math.max(-8, Math.min(m3UniVAppsHost.height - height + 8, index * m3UniVAppsHost.slotStep + m3BarWin.uniDragDelta))
+                                   : (index * m3UniVAppsHost.slotStep + slotOffset)
+                                width: 44
+                                height: m3UniVAppsHost.slotStep
+                                z: isDraggingThis ? 10 : (m3UniVAppMa.containsMouse ? 4 : 1)
+
+                                Behavior on y {
+                                    enabled: !m3UniVAppSlot.isDraggingThis
+                                    NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                                }
+
                                 Rectangle {
-                                    visible: !!modelData.running
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.left: m3BarWin.isLeft ? parent.left : undefined
-                                    anchors.right: m3BarWin.isRight ? parent.right : undefined
-                                    anchors.leftMargin: 2; anchors.rightMargin: 2
-                                    width: 3; height: modelData.active ? 16 : 6; radius: 2
-                                    color: modelData.active ? m3Root.colPrimary : m3Root.colOnLayer1
+                                    anchors.centerIn: parent
+                                    width: 44; height: 44; radius: 14
+                                    scale: m3UniVAppSlot.isDraggingThis ? 1.12 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                    color: m3UniVAppSlot.isDraggingThis
+                                           ? m3Root.colPrimaryContainer
+                                           : (m3UniVAppMa.containsMouse ? m3Root.colLayer2 : (modelData.active ? m3Root.colPrimaryContainer : "transparent"))
+                                    border.width: modelData.active ? 1 : 0
+                                    border.color: Qt.rgba(m3Root.colPrimary.r, m3Root.colPrimary.g, m3Root.colPrimary.b, 0.55)
+
+                                    Image {
+                                        anchors.centerIn: parent
+                                        width: 30; height: 30
+                                        asynchronous: true; cache: true; smooth: true; mipmap: true
+                                        sourceSize: Qt.size(64, 64)
+                                        fillMode: Image.PreserveAspectFit
+                                        source: modelData.target ? ("image://winicon/" + encodeURIComponent(modelData.target)) : ""
+                                    }
+
+                                    // Outer-edge running pip (Ubuntu dash style)
+                                    Rectangle {
+                                        visible: !!modelData.running
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: m3BarWin.isLeft ? parent.left : undefined
+                                        anchors.right: m3BarWin.isRight ? parent.right : undefined
+                                        anchors.leftMargin: 2; anchors.rightMargin: 2
+                                        width: 3; height: modelData.active ? 16 : 6; radius: 2
+                                        color: modelData.active ? m3Root.colPrimary : m3Root.colOnLayer1
+                                    }
                                 }
 
                                 MouseArea {
                                     id: m3UniVAppMa
                                     anchors.fill: parent; hoverEnabled: true
+                                    preventStealing: m3BarWin.uniDragActive
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: mouse => {
+                                    cursorShape: m3UniVAppSlot.isDraggingThis ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+
+                                    onEntered: {
+                                        if (modelData.running && !m3BarWin.uniDragActive) {
+                                            const pt = m3UniVAppSlot.mapToItem(m3BarWin.contentItem, m3UniVAppSlot.width * 0.5, m3UniVAppSlot.height * 0.5)
+                                            m3Root.scheduleDockPreview(modelData.target || "", modelData.name || "App", m3BarWin.targetX + Math.round(pt.x), m3BarWin.targetY + Math.round(pt.y), true)
+                                        }
+                                    }
+                                    onExited: m3Root.cancelDockPreviewSoon()
+
+                                    onPressed: mouse => {
+                                        m3Root.closeDockPreview()
+                                        if (mouse.button === Qt.LeftButton) {
+                                            const pt = m3UniVAppSlot.mapToItem(m3UniVAppsHost, mouse.x, mouse.y)
+                                            m3BarWin.uniDragFromIdx = index
+                                            m3BarWin.uniDragToIdx = index
+                                            m3BarWin.uniDragStartAxis = pt.y
+                                            m3BarWin.uniDragDelta = 0
+                                            m3BarWin.uniDragActive = false
+                                        }
+                                    }
+                                    onPositionChanged: mouse => {
+                                        if (m3BarWin.uniDragFromIdx === index && (mouse.buttons & Qt.LeftButton)) {
+                                            const pt = m3UniVAppSlot.mapToItem(m3UniVAppsHost, mouse.x, mouse.y)
+                                            const d = pt.y - m3BarWin.uniDragStartAxis
+                                            if (!m3BarWin.uniDragActive && Math.abs(d) > 7)
+                                                m3BarWin.uniDragActive = true
+                                            if (m3BarWin.uniDragActive) {
+                                                m3BarWin.uniDragDelta = d
+                                                const cnt = m3UniVAppsHost.appCnt
+                                                m3BarWin.uniDragToIdx = Math.max(0, Math.min(cnt - 1, Math.round(index + d / m3UniVAppsHost.slotStep)))
+                                            }
+                                        }
+                                    }
+                                    onReleased: mouse => {
                                         if (mouse.button === Qt.RightButton) {
                                             const snap = {
                                                 name: modelData.name || modelData.target || "App",
@@ -2035,15 +2308,39 @@ Item {
                                                 running: !!modelData.running,
                                                 active: !!modelData.active
                                             }
-                                            const pt = m3UniVAppTile.mapToItem(m3BarWin.contentItem, m3UniVAppTile.width * 0.5, m3UniVAppTile.height * 0.5)
+                                            const pt = m3UniVAppSlot.mapToItem(m3BarWin.contentItem, m3UniVAppSlot.width * 0.5, m3UniVAppSlot.height * 0.5)
                                             Qt.callLater(() => m3Root.openDockMenu(snap, m3BarWin.targetX + Math.round(pt.x), m3BarWin.targetY + Math.round(pt.y)))
-                                        } else {
-                                            const tgt = modelData.target || ""; const args = modelData.args || ""
-                                            const run = !!modelData.running
-                                            Qt.callLater(() => {
-                                                if (run) WindowTracker.activateOrToggle(tgt)
-                                                else AppLauncher.launch(tgt, args)
-                                            })
+                                            return
+                                        }
+                                        if (mouse.button === Qt.LeftButton) {
+                                            const wasDrag = m3BarWin.uniDragActive
+                                            const fromI = m3BarWin.uniDragFromIdx
+                                            const toI = m3BarWin.uniDragToIdx
+                                            m3BarWin.uniDragFromIdx = -1
+                                            m3BarWin.uniDragToIdx = -1
+                                            m3BarWin.uniDragDelta = 0
+                                            m3BarWin.uniDragActive = false
+                                            if (wasDrag) {
+                                                if (fromI >= 0 && toI >= 0 && fromI !== toI) {
+                                                    const appsSnap = (m3Root.m3DockApps || []).slice(0)
+                                                    Qt.callLater(() => AppLauncher.reorderDock(appsSnap, fromI, toI))
+                                                }
+                                            } else {
+                                                const tgt = modelData.target || ""; const args = modelData.args || ""
+                                                const run = !!modelData.running
+                                                Qt.callLater(() => {
+                                                    if (run) WindowTracker.activateOrToggle(tgt)
+                                                    else AppLauncher.launch(tgt, args)
+                                                })
+                                            }
+                                        }
+                                    }
+                                    onCanceled: {
+                                        if (m3BarWin.uniDragFromIdx === index) {
+                                            m3BarWin.uniDragFromIdx = -1
+                                            m3BarWin.uniDragToIdx = -1
+                                            m3BarWin.uniDragDelta = 0
+                                            m3BarWin.uniDragActive = false
                                         }
                                     }
                                 }
@@ -2686,6 +2983,7 @@ Item {
                 && !m3DockHover.hovered
                 && !m3Root.launcherOpen
                 && !m3Root.dockMenuOpen
+                && !m3Root.previewActive
                 && !m3DockWin.dragActive)
         readonly property bool motionOut: m3Root.themeHub ? m3Root.themeHub.motionDockOut : false
 
@@ -2933,16 +3231,20 @@ Item {
                                     onEntered: {
                                         if (!m3DockWin.dragActive) {
                                             m3DockWin.hoveredLabel = modelData.name || "App"
-                                            const pt = dockSlotItem.mapToItem(m3DockWin.contentItem, dockSlotItem.width * 0.5, 0)
+                                            const pt = dockSlotItem.mapToItem(m3DockWin.contentItem, dockSlotItem.width * 0.5, dockSlotItem.height * 0.5)
                                             m3DockWin.hoveredCenterX = pt.x
+                                            if (modelData.running)
+                                                m3Root.scheduleDockPreview(modelData.target || "", modelData.name || "App", m3DockWin.targetX + Math.round(pt.x), m3DockWin.targetY + Math.round(pt.y), false)
                                         }
                                     }
                                     onExited: {
                                         if (m3DockWin.hoveredLabel === (modelData.name || "App"))
                                             m3DockWin.hoveredLabel = ""
+                                        m3Root.cancelDockPreviewSoon()
                                     }
 
                                     onPressed: mouse => {
+                                        m3Root.closeDockPreview()
                                         if (mouse.button === Qt.LeftButton) {
                                             const pt = dockSlotItem.mapToItem(m3DockAppsHost, mouse.x, mouse.y)
                                             m3DockWin.dragFromIdx = index
@@ -4921,6 +5223,7 @@ Item {
     Loader { active: m3Root.settingsModalOpen; sourceComponent: Component { M3SettingsModal { m3Root: shellRef } } }
     Loader { active: m3Root.presetStoreMounted; sourceComponent: Component { M3PresetStoreModal { m3Root: shellRef } } }
     Loader { active: m3Root.dockMenuMounted; sourceComponent: Component { M3DockMenuPopup { m3Root: shellRef } } }
+    Loader { active: m3Root.previewMounted; sourceComponent: Component { M3DockPreviewPopup { m3Root: shellRef } } }
     M3OsdPopup { m3Root: shellRef }
     M3NotifPopup { m3Root: shellRef }
     M3ScreenCorners { m3Root: shellRef }
