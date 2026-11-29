@@ -1742,11 +1742,16 @@ Item {
                                 MouseArea { id: m3UniHVolMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => AudioService.toggleMasterMute()) }
                             }
                             Rectangle { width: 1; height: 14; anchors.verticalCenter: parent.verticalCenter; color: m3Root.colLayer0Border }
-                            Row {
-                                anchors.verticalCenter: parent.verticalCenter; spacing: 4
-                                Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? m3Root.wmoSymbol(WeatherService.weatherCode) : "☁"; color: m3Root.colPrimary }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: WeatherService.ready ? (WeatherService.temperature + "°") : "--°"; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: m3Root.colOnLayer0 }
-                                MouseArea { id: m3UniHWthMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleWeatherPopup()) }
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: 24; width: m3UniHWthRow.implicitWidth + 10; radius: 12
+                                color: (m3Root.weatherPopupOpen || m3UniHWthMa.containsMouse) ? m3Root.colPrimaryContainer : "transparent"
+                                Row {
+                                    id: m3UniHWthRow; anchors.centerIn: parent; spacing: 4
+                                    Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? m3Root.wmoSymbol(WeatherService.weatherCode) : "☁"; color: m3Root.colPrimary }
+                                    Text { anchors.verticalCenter: parent.verticalCenter; text: WeatherService.ready ? (WeatherService.temperature + "°") : "--°"; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: m3Root.colOnLayer0 }
+                                }
+                                MouseArea { id: m3UniHWthMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleWeatherPopup()) }
                             }
                         }
                     }
@@ -1766,7 +1771,8 @@ Item {
 
                     Row {
                         id: m3UniHAppsRow
-                        anchors.centerIn: parent
+                        x: m3UniHAppsRow.implicitWidth < m3UniHAppsFlick.width ? Math.round((m3UniHAppsFlick.width - m3UniHAppsRow.implicitWidth) * 0.5) : 0
+                        anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
 
                         Repeater {
