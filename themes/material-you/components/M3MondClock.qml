@@ -15,22 +15,34 @@ Item {
     }
     readonly property string inkMode: {
         const _r = cfgRev
-        return ConfigStore.stringValue("m3.clock.mond.ink", "white")
+        return ConfigStore.stringValue("m3.clock.mond.ink", "auto")
     }
+
+    readonly property color deepTintedInk: Qt.hsla(m3Root.seedHue, Math.min(0.62, Math.max(0.32, m3Root.seedSat)), 0.22, 1.0)
+    readonly property color deepSubInk: Qt.hsla(m3Root.seedHue, Math.min(0.50, m3Root.seedSat), 0.30, 0.92)
+    readonly property color brightSubInk: Qt.hsla(m3Root.seedHue, m3Root.seedSat * 0.45, 0.90, 0.92)
 
     readonly property color mainInk: !wPal.synced
                                      ? wPal.accent
-                                     : (inkMode === "accent"
-                                        ? wPal.primary
-                                        : (inkMode === "dark" ? "#1E293B" : "#FFFFFF"))
+                                     : (inkMode === "auto"
+                                        ? (m3Root.wallpaperIsDark ? wPal.primary : deepTintedInk)
+                                        : (inkMode === "accent"
+                                           ? wPal.primary
+                                           : (inkMode === "dark" ? deepTintedInk : "#FFFFFF")))
     readonly property color subInk: !wPal.synced
-                                    ? wPal.onLayer0
-                                    : (inkMode === "accent"
-                                       ? wPal.onLayer0
-                                       : (inkMode === "dark" ? "#334155" : "#F8FAFC"))
+                                    ? Qt.rgba(wPal.accent.r, wPal.accent.g, wPal.accent.b, 0.86)
+                                    : (inkMode === "auto"
+                                       ? (m3Root.wallpaperIsDark ? brightSubInk : deepSubInk)
+                                       : (inkMode === "accent"
+                                          ? brightSubInk
+                                          : (inkMode === "dark" ? deepSubInk : "#F8FAFC")))
     readonly property color shadowInk: !wPal.synced
-                                       ? (wPal.accent.hslLightness < 0.25 ? Qt.rgba(1, 1, 1, 0.35) : Qt.rgba(0, 0, 0, 0.45))
-                                       : (inkMode === "dark" ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(0, 0, 0, 0.42))
+                                       ? (wPal.accent.hslLightness < 0.35 ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(0, 0, 0, 0.58))
+                                       : (inkMode === "auto"
+                                          ? (m3Root.wallpaperIsDark ? Qt.rgba(0, 0, 0, 0.58) : Qt.rgba(1, 1, 1, 0.55))
+                                          : (inkMode === "accent"
+                                             ? Qt.rgba(0, 0, 0, 0.65)
+                                             : (inkMode === "dark" ? Qt.rgba(1, 1, 1, 0.50) : Qt.rgba(0, 0, 0, 0.55))))
 
     FontLoader {
         id: mondAnuratiFont
@@ -171,14 +183,18 @@ Item {
                 Text {
                     id: mondInkTxt
                     anchors.centerIn: parent
-                    text: mondRoot.inkMode === "accent" ? "Accent" : (mondRoot.inkMode === "dark" ? "Dark" : "Light")
+                    text: mondRoot.inkMode === "auto"
+                          ? "Auto"
+                          : (mondRoot.inkMode === "accent" ? "Accent" : (mondRoot.inkMode === "dark" ? "Dark" : "Light"))
                     font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.DemiBold
                     color: mondInkMa.containsMouse ? m3Root.colOnPrimary : m3Root.colOnLayer0
                 }
                 MouseArea {
                     id: mondInkMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        const next = mondRoot.inkMode === "white" ? "accent" : (mondRoot.inkMode === "accent" ? "dark" : "white")
+                        const next = mondRoot.inkMode === "auto" ? "accent"
+                                   : (mondRoot.inkMode === "accent" ? "dark"
+                                   : (mondRoot.inkMode === "dark" ? "light" : "auto"))
                         ConfigStore.set("m3.clock.mond.ink", next)
                         mondRoot.cfgRev += 1
                     }

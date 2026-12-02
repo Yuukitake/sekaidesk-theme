@@ -71,12 +71,29 @@ Item {
         return onesWords[mInt % 10]
     }
 
-    readonly property color mainInk: !wPal.synced
-                                     ? wPal.accent
-                                     : (glassMode ? wPal.onLayer0 : "#FFFFFF")
-    readonly property color dimInk: !wPal.synced
-                                    ? wPal.onLayer1
-                                    : (glassMode ? wPal.onLayer1 : Qt.rgba(1, 1, 1, 0.72))
+    readonly property bool lightFloating: !glassMode && wPal.synced && !m3Root.wallpaperIsDark
+    readonly property color mainInk: glassMode
+                                     ? (!wPal.synced ? wPal.accent : wPal.onLayer0)
+                                     : (!wPal.synced
+                                        ? wPal.accent
+                                        : (!m3Root.wallpaperIsDark
+                                           ? Qt.hsla(m3Root.seedHue, Math.min(0.62, Math.max(0.32, m3Root.seedSat)), 0.22, 1.0)
+                                           : "#FFFFFF"))
+    readonly property color dimInk: glassMode
+                                    ? (!wPal.synced ? Qt.rgba(wPal.accent.r, wPal.accent.g, wPal.accent.b, 0.78) : wPal.onLayer1)
+                                    : (!wPal.synced
+                                       ? Qt.rgba(wPal.accent.r, wPal.accent.g, wPal.accent.b, 0.82)
+                                       : (!m3Root.wallpaperIsDark
+                                          ? Qt.hsla(m3Root.seedHue, Math.min(0.48, m3Root.seedSat), 0.32, 0.90)
+                                          : Qt.rgba(1, 1, 1, 0.78)))
+    readonly property color accentInk: glassMode
+                                       ? wPal.primary
+                                       : (!wPal.synced
+                                          ? wPal.accent
+                                          : (!m3Root.wallpaperIsDark
+                                             ? Qt.hsla(m3Root.seedHue, Math.min(0.75, Math.max(0.45, m3Root.seedSat)), 0.34, 1.0)
+                                             : wPal.primary))
+    readonly property color floatShadowInk: lightFloating ? Qt.rgba(1, 1, 1, 0.48) : Qt.rgba(0, 0, 0, 0.45)
 
     Connections {
         target: m3Root
@@ -85,6 +102,10 @@ Item {
                 modGraphCanvas.requestPaint()
             if (modMeasureCanvas.visible)
                 modMeasureCanvas.requestPaint()
+        }
+        function onWallpaperIsDarkChanged() {
+            if (modGraphCanvas.visible)
+                modGraphCanvas.requestPaint()
         }
     }
 
@@ -132,7 +153,7 @@ Item {
                 font.weight: Font.Bold
                 color: modRoot.mainInk
                 style: modRoot.glassMode ? Text.Normal : Text.Raised
-                styleColor: Qt.rgba(0, 0, 0, 0.45)
+                styleColor: modRoot.floatShadowInk
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -140,9 +161,9 @@ Item {
                 font.family: modRoot.boldFontFamily
                 font.pixelSize: 88
                 font.weight: Font.Bold
-                color: modRoot.wPal.primary
+                color: modRoot.accentInk
                 style: modRoot.glassMode ? Text.Normal : Text.Raised
-                styleColor: Qt.rgba(0, 0, 0, 0.40)
+                styleColor: modRoot.floatShadowInk
             }
         }
     }
@@ -167,7 +188,7 @@ Item {
                 font.weight: Font.Bold
                 color: modRoot.mainInk
                 style: modRoot.glassMode ? Text.Normal : Text.Raised
-                styleColor: Qt.rgba(0, 0, 0, 0.42)
+                styleColor: modRoot.floatShadowInk
             }
 
             Row {
@@ -177,7 +198,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     font.family: m3Root.iconFontName; font.pixelSize: 20
                     text: m3Root.hasSymbols ? "partly_cloudy_day" : "☁"
-                    color: modRoot.wPal.primary
+                    color: modRoot.accentInk
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
@@ -187,7 +208,7 @@ Item {
                     font.pixelSize: 16
                     color: modRoot.mainInk
                     style: modRoot.glassMode ? Text.Normal : Text.Raised
-                    styleColor: Qt.rgba(0, 0, 0, 0.35)
+                    styleColor: modRoot.floatShadowInk
                 }
             }
 
@@ -198,7 +219,7 @@ Item {
                 font.pixelSize: 15
                 color: modRoot.dimInk
                 style: modRoot.glassMode ? Text.Normal : Text.Raised
-                styleColor: Qt.rgba(0, 0, 0, 0.35)
+                styleColor: modRoot.floatShadowInk
             }
         }
     }
@@ -225,7 +246,7 @@ Item {
                 font.weight: Font.Bold
                 color: modRoot.mainInk
                 style: modRoot.glassMode ? Text.Normal : Text.Raised
-                styleColor: Qt.rgba(0, 0, 0, 0.40)
+                styleColor: modRoot.floatShadowInk
             }
             Text {
                 width: parent.width
@@ -234,9 +255,9 @@ Item {
                 font.family: modRoot.boldFontFamily
                 font.pixelSize: 42
                 font.weight: Font.Bold
-                color: modRoot.wPal.primary
+                color: modRoot.accentInk
                 style: modRoot.glassMode ? Text.Normal : Text.Raised
-                styleColor: Qt.rgba(0, 0, 0, 0.38)
+                styleColor: modRoot.floatShadowInk
             }
             Text {
                 visible: modRoot.wordMinTail !== ""
@@ -247,7 +268,7 @@ Item {
                 font.pixelSize: 38
                 color: modRoot.dimInk
                 style: modRoot.glassMode ? Text.Normal : Text.Raised
-                styleColor: Qt.rgba(0, 0, 0, 0.35)
+                styleColor: modRoot.floatShadowInk
             }
         }
     }
@@ -296,7 +317,7 @@ Item {
 
                 // Connected polyline
                 ctx.save()
-                ctx.strokeStyle = modRoot.wPal.primary
+                ctx.strokeStyle = modRoot.accentInk
                 ctx.lineWidth = 4
                 ctx.lineCap = "round"
                 ctx.lineJoin = "round"
@@ -316,7 +337,7 @@ Item {
                 ]
                 for (let i = 0; i < pts.length; ++i) {
                     ctx.save()
-                    ctx.fillStyle = modRoot.wPal.primary
+                    ctx.fillStyle = modRoot.accentInk
                     ctx.beginPath()
                     ctx.arc(pts[i].x, pts[i].y, 6.5, 0, Math.PI * 2)
                     ctx.fill()
@@ -342,12 +363,12 @@ Item {
                     text: modRoot.hourStr
                     font.family: modRoot.boldFontFamily; font.pixelSize: 46; font.weight: Font.Bold
                     color: modRoot.mainInk
-                    style: modRoot.glassMode ? Text.Normal : Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.45)
+                    style: modRoot.glassMode ? Text.Normal : Text.Raised; styleColor: modRoot.floatShadowInk
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "HR"; font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
-                    color: modRoot.wPal.primary
+                    color: modRoot.accentInk
                 }
             }
             Column {
@@ -357,12 +378,12 @@ Item {
                     text: modRoot.minStr
                     font.family: modRoot.boldFontFamily; font.pixelSize: 46; font.weight: Font.Bold
                     color: modRoot.mainInk
-                    style: modRoot.glassMode ? Text.Normal : Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.45)
+                    style: modRoot.glassMode ? Text.Normal : Text.Raised; styleColor: modRoot.floatShadowInk
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "MIN"; font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
-                    color: modRoot.wPal.primary
+                    color: modRoot.accentInk
                 }
             }
             Column {
@@ -372,7 +393,7 @@ Item {
                     text: modRoot.secStr
                     font.family: modRoot.lightFontFamily; font.pixelSize: 46
                     color: modRoot.dimInk
-                    style: modRoot.glassMode ? Text.Normal : Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.45)
+                    style: modRoot.glassMode ? Text.Normal : Text.Raised; styleColor: modRoot.floatShadowInk
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter

@@ -7,8 +7,9 @@ PanelWindow {
     required property var m3Root
 
     visible: m3Root.colorModalOpen
+    readonly property bool showRotation: editScope === "widget" && m3Root.colorEditKey !== ""
     readonly property int targetW: 410
-    readonly property int targetH: 520
+    readonly property int targetH: showRotation ? 608 : 520
     property bool draggingNow: false
     property double lastDragMs: 0
     property int savedX: -9999
@@ -22,6 +23,7 @@ PanelWindow {
     property real curS: 0.60
     property real curL: 0.68
     property string curHex: "#7AE0B8"
+    property int curRot: 0
 
     readonly property var swatches: [
         "#7AE0B8", "#60A5FA", "#A78BFA", "#F472B6", "#FB7185", "#FB923C", "#FBBF24", "#A3E635",
@@ -61,26 +63,47 @@ PanelWindow {
         const _rev = m3Root.colorRev
         if (editScope === "global" || m3Root.colorEditKey === "") {
             useSynced = m3Root.globalUseSyncedColor
-            curHex = m3Root.globalCustomHex
+            curHex = useSynced
+                ? colorToHex(m3Root.themeHub ? m3Root.themeHub.accentA : m3Root.colPrimary)
+                : m3Root.globalCustomHex
         } else {
             useSynced = m3Root.widgetUseSynced(m3Root.colorEditKey)
-            curHex = m3Root.widgetCustomHex(m3Root.colorEditKey)
+            curHex = useSynced
+                ? colorToHex(m3Root.themeHub ? m3Root.themeHub.accentA : m3Root.colPrimary)
+                : m3Root.widgetCustomHex(m3Root.colorEditKey)
         }
         loadHslFromHex(curHex)
         if (!hexInput.activeFocus)
             hexInput.text = curHex
+        curRot = showRotation ? m3Root.widgetRotation(m3Root.colorEditKey) : 0
+    }
+
+    function applyRotation(deg) {
+        if (m3Root.colorEditKey === "")
+            return
+        let d = Math.round(deg)
+        while (d > 180) d -= 360
+        while (d < -180) d += 360
+        curRot = d
+        m3Root.setWidgetRotation(m3Root.colorEditKey, d)
     }
 
     function applyColor(hexStr, syncedFlag) {
-        const cleanHex = (/^#[0-9A-Fa-f]{6}$/.test(hexStr || "")) ? hexStr.toUpperCase() : curHex
-        useSynced = !!syncedFlag
+        const syncedNow = !!syncedFlag
+        const cleanHex = syncedNow
+            ? colorToHex(m3Root.themeHub ? m3Root.themeHub.accentA : m3Root.colPrimary)
+            : ((/^#[0-9A-Fa-f]{6}$/.test(hexStr || "")) ? hexStr.toUpperCase() : curHex)
+        useSynced = syncedNow
         curHex = cleanHex
+        if (syncedNow)
+            loadHslFromHex(cleanHex)
         if (!hexInput.activeFocus)
             hexInput.text = cleanHex
+        const persistHex = syncedNow ? "" : cleanHex
         if (editScope === "global" || m3Root.colorEditKey === "")
-            m3Root.setGlobalColorConfig(useSynced, cleanHex)
+            m3Root.setGlobalColorConfig(useSynced, persistHex)
         else
-            m3Root.setWidgetColorConfig(m3Root.colorEditKey, useSynced, cleanHex)
+            m3Root.setWidgetColorConfig(m3Root.colorEditKey, useSynced, persistHex)
     }
 
     x: targetX; y: targetY; width: targetW; height: targetH
@@ -118,6 +141,7 @@ PanelWindow {
     }
     onTargetXChanged: syncGeo()
     onTargetYChanged: syncGeo()
+    onTargetHChanged: syncGeo()
     onVisibleChanged: {
         if (visible) {
             syncGeo()
@@ -146,6 +170,10 @@ PanelWindow {
                 m3ColorWin.editScope = (m3Root.colorEditKey !== "" ? "widget" : "global")
                 m3ColorWin.loadFromConfig()
             }
+        }
+        function onWidgetRotRevChanged() {
+            if (m3Root.colorModalOpen && m3ColorWin.showRotation)
+                m3ColorWin.curRot = m3Root.widgetRotation(m3Root.colorEditKey)
         }
     }
 
@@ -256,7 +284,7 @@ PanelWindow {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 242; elide: Text.ElideRight
-                        text: "Color · " + (m3ColorWin.editScope === "global" ? "All Theme" : (m3Root.colorEditTitle || "Widget"))
+                        text: m3ColorWin.editScope === "global" ? "Color · All Theme" : ("Style · " + (m3Root.colorEditTitle || "Widget"))
                         font.family: "Segoe UI"; font.pixelSize: 15; font.weight: Font.Bold
                         color: m3Root.colOnLayer0
                     }
@@ -591,6 +619,117 @@ PanelWindow {
                             }
                             onPressed: mouse => updateLight(mouse.x)
                             onPositionChanged: mouse => { if (pressed) updateLight(mouse.x) }
+                        }
+                    }
+                }
+            }
+
+            // Widget Rotation Card (only when editing an individual widget)
+            Rectangle {
+                visible: m3ColorWin.showRotation
+                width: parent.width; height: 78; radius: 16
+                color: m3Root.colLayer0
+                border.width: 1; border.color: m3Root.colLayer0Border
+
+                Column {
+                    anchors.fill: parent; anchors.margins: 11; spacing: 8
+
+                    Item {
+                        width: parent.width; height: 24
+                        Row {
+                            anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; spacing: 6
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                font.family: m3Root.iconFontName; font.pixelSize: 15
+                                text: m3Root.hasSymbols ? "rotate_right" : "⟳"
+                                color: m3Root.colPrimary
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Rotation"
+                                font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Bold
+                                color: m3Root.colOnLayer0
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: m3ColorWin.curRot + "°"
+                                font.family: "Consolas"; font.pixelSize: 11; font.weight: Font.Bold
+                                color: m3Root.colPrimary
+                            }
+                        }
+
+                        Row {
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 4
+                            Repeater {
+                                model: [-90, -15, 0, 15, 90]
+                                delegate: Rectangle {
+                                    required property int modelData
+                                    readonly property bool isCur: m3ColorWin.curRot === modelData
+                                    height: 22; width: rotChipTxt.implicitWidth + 12; radius: 11
+                                    color: isCur ? m3Root.colPrimary : m3Root.colLayer2
+                                    Text {
+                                        id: rotChipTxt
+                                        anchors.centerIn: parent
+                                        text: (modelData > 0 ? ("+" + modelData) : modelData) + "°"
+                                        font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
+                                        color: parent.isCur ? m3Root.colOnPrimary : m3Root.colOnLayer1
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: m3ColorWin.applyRotation(modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Item {
+                        width: parent.width; height: 24
+                        Rectangle {
+                            id: rotTrack
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width; height: 8; radius: 4
+                            color: m3Root.colLayer2
+
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 2; height: 12; radius: 1
+                                color: m3Root.colOnLayer1; opacity: 0.45
+                            }
+
+                            readonly property real thumbCenterX: ((m3ColorWin.curRot + 180.0) / 360.0) * width
+                            readonly property real midX: width * 0.5
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: Math.min(parent.midX, parent.thumbCenterX)
+                                width: Math.abs(parent.thumbCenterX - parent.midX)
+                                height: 8; radius: 4
+                                color: m3Root.colPrimary
+                            }
+                        }
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: Math.max(0, Math.min(parent.width - width, ((m3ColorWin.curRot + 180.0) / 360.0) * (parent.width - width)))
+                            width: 16; height: 16; radius: 8
+                            color: m3Root.colPrimary
+                            border.width: 2; border.color: "#FFFFFF"
+                        }
+                        MouseArea {
+                            anchors.fill: parent; preventStealing: true; cursorShape: Qt.PointingHandCursor
+                            function updateRot(mx) {
+                                const frac = Math.max(0.0, Math.min(1.0, mx / Math.max(1, width)))
+                                let deg = Math.round(-180 + frac * 360)
+                                const snaps = [-180, -90, 0, 90, 180]
+                                for (let i = 0; i < snaps.length; ++i) {
+                                    if (Math.abs(deg - snaps[i]) <= 4) {
+                                        deg = snaps[i]
+                                        break
+                                    }
+                                }
+                                m3ColorWin.applyRotation(deg)
+                            }
+                            onPressed: mouse => updateRot(mouse.x)
+                            onPositionChanged: mouse => { if (pressed) updateRot(mouse.x) }
                         }
                     }
                 }

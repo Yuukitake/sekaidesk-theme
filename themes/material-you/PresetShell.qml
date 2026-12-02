@@ -434,6 +434,7 @@ Item {
             ConfigStore.set("m3.widget." + keys[i] + ".x", -9999)
             ConfigStore.set("m3.widget." + keys[i] + ".y", -9999)
             ConfigStore.set("m3.widget." + keys[i] + ".scalePct", 100)
+            ConfigStore.set("m3.widget." + keys[i] + ".rotDeg", 0)
             ConfigStore.set("m3.widget." + keys[i] + ".useSynced", true)
             const defVis = (keys[i] !== "calendar" && keys[i] !== "notes" && keys[i] !== "todo" && keys[i] !== "flipClock" && keys[i] !== "modularClock")
             ConfigStore.set("m3.widget." + keys[i] + ".visible", defVis)
@@ -444,6 +445,7 @@ Item {
         widgetEditMode = false
         widgetResetGen += 1
         widgetVisGen += 1
+        widgetRotRev += 1
         colorRev += 1
         prefsRev += 1
     }
@@ -473,6 +475,7 @@ Item {
         const _t = widgetResetGen
         return ConfigStore.boolValue("m3.color.useSynced", true)
     }
+    property bool wallpaperIsDark: ConfigStore.boolValue("m3.wallpaper.isDark", true)
     readonly property string globalCustomHex: {
         const _r = colorRev
         const _t = widgetResetGen
@@ -506,6 +509,27 @@ Item {
     readonly property color colTertiaryContainer: Qt.hsla(tertHue, seedSat * 0.40, 0.24, 0.92)
     readonly property color colSurfaceVariant: Qt.hsla(seedHue, seedSat * 0.22, 0.17, 0.86)
     readonly property color colOnSurfaceVariant: Qt.hsla(seedHue, 0.18, 0.84, 1.0)
+
+    property int widgetRotRev: 0
+
+    function widgetRotation(key) {
+        const _r = widgetRotRev
+        const _t = widgetResetGen
+        if (!key || key === "")
+            return 0
+        const deg = ConfigStore.intValue("m3.widget." + key + ".rotDeg", 0)
+        return Math.max(-180, Math.min(180, deg))
+    }
+
+    function setWidgetRotation(key, deg) {
+        if (!key || key === "")
+            return
+        let norm = Math.round(deg)
+        while (norm > 180) norm -= 360
+        while (norm < -180) norm += 360
+        ConfigStore.set("m3.widget." + key + ".rotDeg", norm)
+        widgetRotRev += 1
+    }
 
     function widgetUseSynced(key) {
         const _r = colorRev
@@ -748,8 +772,33 @@ Item {
         repeat: false
         running: true
         onTriggered: {
-            if (m3Root.globalUseSyncedColor && WallpaperService.liveWallpaperSync)
-                WallpaperService.resyncWallpaperPalette()
+            const pal = WallpaperService.extractCurrentPalette()
+            if (pal && pal.isDark !== undefined) {
+                m3Root.wallpaperIsDark = !!pal.isDark
+                ConfigStore.set("m3.wallpaper.isDark", m3Root.wallpaperIsDark)
+            }
+            if (m3Root.globalUseSyncedColor && pal && pal.accentA && m3Root.themeHub) {
+                m3Root.themeHub.applyWallpaperPalette(pal)
+                if (WallpaperService.liveWallpaperSync)
+                    WallpaperService.resyncWallpaperPalette()
+            }
+        }
+    }
+
+    Connections {
+        target: WallpaperService
+        function onLivePaletteChanged(pal) {
+            if (pal && pal.isDark !== undefined) {
+                m3Root.wallpaperIsDark = !!pal.isDark
+                ConfigStore.set("m3.wallpaper.isDark", m3Root.wallpaperIsDark)
+            }
+        }
+        function onCurrentWallpaperChanged() {
+            const pal = WallpaperService.extractCurrentPalette()
+            if (pal && pal.isDark !== undefined) {
+                m3Root.wallpaperIsDark = !!pal.isDark
+                ConfigStore.set("m3.wallpaper.isDark", m3Root.wallpaperIsDark)
+            }
         }
     }
 
@@ -902,6 +951,20 @@ Item {
         readonly property real k: m3Root.uiScale * effScale
 
         readonly property bool isShown: m3Root.isWidgetShown(widgetKey)
+        readonly property int rotDeg: m3Root.widgetRotation(widgetKey)
+        readonly property real rotRad: Math.abs(rotDeg) * Math.PI / 180.0
+        readonly property real rotCos: Math.abs(Math.cos(rotRad))
+        readonly property real rotSin: Math.abs(Math.sin(rotRad))
+        readonly property int unrotW: Math.round(baseW * k)
+        readonly property int unrotH: Math.round(baseH * k)
+        readonly property int targetW: (rotDeg === 0)
+            ? unrotW
+            : Math.max(40, Math.ceil((baseW * rotCos + baseH * rotSin) * k) + 2)
+        readonly property int targetH: (rotDeg === 0)
+            ? unrotH
+            : Math.max(40, Math.ceil((baseW * rotSin + baseH * rotCos) * k) + 2)
+        readonly property int padX: Math.round((targetW - unrotW) * 0.5)
+        readonly property int padY: Math.round((targetH - unrotH) * 0.5)
         readonly property int savedX: {
             const _t = resetToken
             const _r = scaleRev
@@ -912,10 +975,10 @@ Item {
             const _r = scaleRev
             return ConfigStore.intValue("m3.widget." + widgetKey + ".y", -9999)
         }
-        readonly property int targetX: (savedX >= 0 && savedX < m3Root.sw - 40) ? savedX : defaultX
-        readonly property int targetY: (savedY >= 36 && savedY < m3Root.sh - 40) ? savedY : defaultY
-        readonly property int targetW: Math.round(baseW * k)
-        readonly property int targetH: Math.round(baseH * k)
+        readonly property int rawX: (savedX > -5000 && savedX < m3Root.sw + 2000) ? savedX : defaultX
+        readonly property int rawY: (savedY > -5000 && savedY < m3Root.sh + 2000) ? savedY : defaultY
+        readonly property int targetX: Math.max(0, Math.min(Math.max(0, m3Root.sw - targetW), rawX - padX))
+        readonly property int targetY: Math.max(36, Math.min(Math.max(36, m3Root.sh - targetH), rawY - padY))
 
         property bool allowFocus: false
         property bool draggingNow: false
@@ -943,10 +1006,12 @@ Item {
 
         Item {
             id: scaleHost
+            anchors.centerIn: parent
             width: dwWin.baseW
             height: dwWin.baseH
-            transformOrigin: Item.TopLeft
+            transformOrigin: Item.Center
             scale: dwWin.k
+            rotation: dwWin.rotDeg
 
             MouseArea {
                 id: dwDragMa
@@ -973,8 +1038,9 @@ Item {
                         dwWin.stepNativeDrag()
                         dwWin.endNativeDrag()
                         dwWin.draggingNow = false
-                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.x)
-                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.y)
+                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.x + dwWin.padX)
+                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.y + dwWin.padY)
+                        dwWin.scaleRev += 1
                     }
                 }
                 onCanceled: {
@@ -1026,8 +1092,9 @@ Item {
                         dwWin.stepNativeDrag()
                         dwWin.endNativeDrag()
                         dwWin.draggingNow = false
-                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.x)
-                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.y)
+                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.x + dwWin.padX)
+                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.y + dwWin.padY)
+                        dwWin.scaleRev += 1
                     }
                 }
                 onCanceled: {
@@ -1040,6 +1107,18 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
+                radius: 14
+                color: "transparent"
+                border.width: 1
+                border.color: Qt.rgba(m3Root.colPrimary.r, m3Root.colPrimary.g, m3Root.colPrimary.b, 0.35)
+                visible: (m3Root.widgetEditMode || dwWin.resizingNow) && dwWin.rotDeg !== 0
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: dwWin.unrotW
+                height: dwWin.unrotH
+                rotation: dwWin.rotDeg
                 radius: Math.round(28 * dwWin.k)
                 color: "transparent"
                 border.width: 2
@@ -1069,6 +1148,38 @@ Item {
                         id: dwColorPillMa
                         anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                         onClicked: Qt.callLater(() => m3Root.openWidgetColorEditor(dwWin.widgetKey, dwWin.widgetTitle))
+                    }
+                }
+
+                Rectangle {
+                    visible: m3Root.widgetEditMode
+                    height: 24; width: dwRotRow.implicitWidth + 14; radius: 12
+                    color: dwWin.rotDeg !== 0 ? m3Root.colPrimaryContainer : m3Root.colLayer0
+                    border.width: 1; border.color: m3Root.colPrimary
+                    Row {
+                        id: dwRotRow
+                        anchors.centerIn: parent
+                        spacing: 3
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            font.family: m3Root.iconFontName; font.pixelSize: 13
+                            text: m3Root.hasSymbols ? "rotate_right" : "⟳"
+                            color: m3Root.colPrimary
+                        }
+                        Text {
+                            visible: dwWin.rotDeg !== 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: dwWin.rotDeg + "°"
+                            font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
+                            color: m3Root.colPrimary
+                        }
+                    }
+                    MouseArea {
+                        id: dwRotPillMa
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: m3Root.setWidgetRotation(dwWin.widgetKey, dwWin.rotDeg + 15)
+                        onDoubleClicked: m3Root.setWidgetRotation(dwWin.widgetKey, 0)
+                        onWheel: wheel => m3Root.setWidgetRotation(dwWin.widgetKey, dwWin.rotDeg + (wheel.angleDelta.y > 0 ? 5 : -5))
                     }
                 }
 
@@ -1177,14 +1288,15 @@ Item {
                             const gp = mapToGlobal(mouse.x, mouse.y)
                             const dx = dwCornerGrip.east ? (gp.x - startGx) : (startGx - gp.x)
                             const dy = dwCornerGrip.south ? (gp.y - startGy) : (startGy - gp.y)
-                            const ux = Math.max(1, dwWin.baseW * m3Root.uiScale)
-                            const uy = Math.max(1, dwWin.baseH * m3Root.uiScale)
-                            const sx = (startW + dx) / ux
-                            const sy = (startH + dy) / uy
+                            const rotPad = (dwWin.rotDeg === 0) ? 0 : 2
+                            const ux = Math.max(1, (dwWin.baseW * dwWin.rotCos + dwWin.baseH * dwWin.rotSin) * m3Root.uiScale)
+                            const uy = Math.max(1, (dwWin.baseW * dwWin.rotSin + dwWin.baseH * dwWin.rotCos) * m3Root.uiScale)
+                            const sx = (startW - rotPad + dx) / ux
+                            const sy = (startH - rotPad + dy) / uy
                             const cand = (Math.abs(dx / Math.max(1, startW)) >= Math.abs(dy / Math.max(1, startH))) ? sx : sy
                             const clamped = Math.max(0.55, Math.min(1.85, cand))
-                            const nw = Math.round(ux * clamped)
-                            const nh = Math.round(uy * clamped)
+                            const nw = (dwWin.rotDeg === 0) ? Math.round(ux * clamped) : Math.max(40, Math.ceil(ux * clamped) + 2)
+                            const nh = (dwWin.rotDeg === 0) ? Math.round(uy * clamped) : Math.max(40, Math.ceil(uy * clamped) + 2)
                             let nx = dwCornerGrip.east ? startX : (startX + startW - nw)
                             let ny = dwCornerGrip.south ? startY : (startY + startH - nh)
                             nx = Math.max(0, Math.min(Math.max(0, m3Root.sw - nw), nx))
@@ -1204,8 +1316,19 @@ Item {
                             const pct = Math.max(55, Math.min(185, Math.round(dwWin.liveScale * 100)))
                             ConfigStore.set("m3.widget." + dwWin.widgetKey + ".scalePct", pct)
                             if (!dwCornerGrip.east || !dwCornerGrip.south) {
-                                ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.liveX)
-                                ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.liveY)
+                                const finalK = m3Root.uiScale * (pct / 100.0)
+                                const finalW0 = Math.round(dwWin.baseW * finalK)
+                                const finalH0 = Math.round(dwWin.baseH * finalK)
+                                const finalW = (dwWin.rotDeg === 0)
+                                    ? finalW0
+                                    : Math.max(40, Math.ceil((dwWin.baseW * dwWin.rotCos + dwWin.baseH * dwWin.rotSin) * finalK) + 2)
+                                const finalH = (dwWin.rotDeg === 0)
+                                    ? finalH0
+                                    : Math.max(40, Math.ceil((dwWin.baseW * dwWin.rotSin + dwWin.baseH * dwWin.rotCos) * finalK) + 2)
+                                const finalPadX = Math.round((finalW - finalW0) * 0.5)
+                                const finalPadY = Math.round((finalH - finalH0) * 0.5)
+                                ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.liveX + finalPadX)
+                                ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.liveY + finalPadY)
                             }
                             dwWin.scaleRev += 1
                             dwWin.resizingNow = false
