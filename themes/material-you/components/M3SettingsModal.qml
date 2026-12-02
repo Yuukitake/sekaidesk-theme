@@ -721,6 +721,152 @@ PanelWindow {
                                 }
                             }
 
+                            // Bundled Portable Terminal & Color Sync (Alacritty + Windows Terminal)
+                            Rectangle {
+                                visible: typeof TerminalService !== "undefined"
+                                width: parent.width
+                                height: termSecCol.implicitHeight + 24
+                                radius: 16
+                                color: m3Root.colLayer0
+                                border.width: 1; border.color: m3Root.colLayer0Border
+
+                                Column {
+                                    id: termSecCol
+                                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                                    spacing: 10
+
+                                    Item {
+                                        width: parent.width; height: 32
+                                        Row {
+                                            anchors { left: parent.left; right: termActRow.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                            spacing: 8
+                                            Text {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                font.family: m3Root.iconFontName; font.pixelSize: 18
+                                                text: m3Root.hasSymbols ? "terminal" : ">_"
+                                                color: m3Root.colPrimary
+                                            }
+                                            Column {
+                                                width: parent.width - 26; spacing: 1
+                                                Text {
+                                                    width: parent.width; elide: Text.ElideRight
+                                                    text: "Sekai Terminal (Ctrl+Alt+Enter)"
+                                                    font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Bold
+                                                    color: m3Root.colOnLayer0
+                                                }
+                                                Text {
+                                                    width: parent.width; elide: Text.ElideRight
+                                                    text: (typeof TerminalService !== "undefined") ? TerminalService.statusText : ""
+                                                    font.family: "Segoe UI"; font.pixelSize: 10
+                                                    color: m3Root.colOnLayer1; opacity: 0.72
+                                                }
+                                            }
+                                        }
+                                        Row {
+                                            id: termActRow
+                                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 6
+                                            Rectangle {
+                                                width: 48; height: 26; radius: 13
+                                                color: termOpenMa.containsMouse ? m3Root.colPrimary : m3Root.colPrimaryContainer
+                                                Text { anchors.centerIn: parent; text: "Open"; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: termOpenMa.containsMouse ? m3Root.colOnPrimary : m3Root.colPrimary }
+                                                MouseArea { id: termOpenMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => TerminalService.launchTerminal()) }
+                                            }
+                                            Rectangle {
+                                                width: 52; height: 26; radius: 13
+                                                color: termDirMa.containsMouse ? m3Root.colPrimaryContainer : m3Root.colLayer2
+                                                Text { anchors.centerIn: parent; text: "Folder"; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.DemiBold; color: m3Root.colOnLayer0 }
+                                                MouseArea { id: termDirMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => TerminalService.openConfigFolder()) }
+                                            }
+                                        }
+                                    }
+
+                                    Row {
+                                        width: parent.width; spacing: 6
+                                        Repeater {
+                                            model: [
+                                                { id: "alacritty", lbl: "Alacritty (Bundled)" },
+                                                { id: "wt",        lbl: "Windows Terminal" }
+                                            ]
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                readonly property bool isSel: (typeof TerminalService !== "undefined") && TerminalService.preferredTerminal === modelData.id
+                                                width: (parent.width - 6) * 0.5; height: 30; radius: 12
+                                                color: isSel ? m3Root.colPrimary : (termPrefMa.containsMouse ? m3Root.colPrimaryContainer : m3Root.colLayer2)
+                                                border.width: 1; border.color: isSel ? m3Root.colPrimary : m3Root.colLayer0Border
+                                                Text {
+                                                    anchors.centerIn: parent; text: modelData.lbl
+                                                    font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                                                    color: isSel ? m3Root.colOnPrimary : m3Root.colOnLayer0
+                                                }
+                                                MouseArea {
+                                                    id: termPrefMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: TerminalService.setPreferredTerminal(modelData.id)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Toggle: Sync Terminal Colors
+                                    Rectangle {
+                                        width: parent.width; height: 42; radius: 12; color: m3Root.colLayer2
+                                        Row {
+                                            anchors { left: parent.left; leftMargin: 10; right: termSyncSw.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                            Column {
+                                                width: parent.width; spacing: 0
+                                                Text { text: "Sync Terminal Colors"; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.DemiBold; color: m3Root.colOnLayer0 }
+                                                Text { width: parent.width; elide: Text.ElideRight; text: "Live-reload Alacritty TOML with wallpaper palette"; font.family: "Segoe UI"; font.pixelSize: 10; color: m3Root.colOnLayer1; opacity: 0.72 }
+                                            }
+                                        }
+                                        Rectangle {
+                                            id: termSyncSw
+                                            anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                                            width: 42; height: 22; radius: 11
+                                            color: (typeof TerminalService !== "undefined" && TerminalService.syncColorsEnabled) ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                                            Rectangle {
+                                                width: 16; height: 16; radius: 8; anchors.verticalCenter: parent.verticalCenter
+                                                x: (typeof TerminalService !== "undefined" && TerminalService.syncColorsEnabled) ? 23 : 3
+                                                color: (typeof TerminalService !== "undefined" && TerminalService.syncColorsEnabled) ? m3Root.colOnPrimary : m3Root.colOnLayer1
+                                                Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                            }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: TerminalService.setSyncColorsEnabled(!TerminalService.syncColorsEnabled)
+                                        }
+                                    }
+
+                                    // Toggle: Sync Windows Terminal (when wt is installed)
+                                    Rectangle {
+                                        visible: typeof TerminalService !== "undefined" && TerminalService.hasWindowsTerminal
+                                        width: parent.width; height: 42; radius: 12; color: m3Root.colLayer2
+                                        Row {
+                                            anchors { left: parent.left; leftMargin: 10; right: wtSyncSw.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                            Column {
+                                                width: parent.width; spacing: 0
+                                                Text { text: "Sync Windows Terminal"; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.DemiBold; color: m3Root.colOnLayer0 }
+                                                Text { width: parent.width; elide: Text.ElideRight; text: "Update \"SekaiDesk\" colorScheme in settings.json"; font.family: "Segoe UI"; font.pixelSize: 10; color: m3Root.colOnLayer1; opacity: 0.72 }
+                                            }
+                                        }
+                                        Rectangle {
+                                            id: wtSyncSw
+                                            anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                                            width: 42; height: 22; radius: 11
+                                            color: (typeof TerminalService !== "undefined" && TerminalService.syncWindowsTerminal) ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                                            Rectangle {
+                                                width: 16; height: 16; radius: 8; anchors.verticalCenter: parent.verticalCenter
+                                                x: (typeof TerminalService !== "undefined" && TerminalService.syncWindowsTerminal) ? 23 : 3
+                                                color: (typeof TerminalService !== "undefined" && TerminalService.syncWindowsTerminal) ? m3Root.colOnPrimary : m3Root.colOnLayer1
+                                                Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                            }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: TerminalService.setSyncWindowsTerminal(!TerminalService.syncWindowsTerminal)
+                                        }
+                                    }
+                                }
+                            }
+
                             // Media Widget Auto-Hide
                             Rectangle {
                                 width: parent.width; height: 48; radius: 14

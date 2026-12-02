@@ -845,6 +845,27 @@ Item {
         onTriggered: m3Root.nowDate = new Date()
     }
 
+    function colorToHexStr(c) {
+        if (!c) return "#7AE0B8"
+        const hByte = v => {
+            const s = Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).toUpperCase()
+            return s.length < 2 ? ("0" + s) : s
+        }
+        return "#" + hByte(c.r) + hByte(c.g) + hByte(c.b)
+    }
+
+    Timer {
+        id: m3TermSyncTimer
+        interval: 160
+        repeat: false
+        running: true
+        onTriggered: {
+            if (typeof TerminalService !== "undefined" && TerminalService.syncColorsEnabled)
+                TerminalService.syncPalette(m3Root.colorToHexStr(m3Root.seedColor), true)
+        }
+    }
+    onSeedColorChanged: m3TermSyncTimer.restart()
+
     Timer {
         id: m3LiveBootSyncTimer
         interval: 400
@@ -1874,6 +1895,21 @@ Item {
 
                         Rectangle {
                             height: 22; width: 26; radius: 11
+                            color: m3BarTermMa.containsMouse ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                            Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? "terminal" : ">_"; color: m3BarTermMa.containsMouse ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                            MouseArea {
+                                id: m3BarTermMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: mouse => {
+                                    if (typeof TerminalService === "undefined") return
+                                    const wt = (mouse.button === Qt.RightButton)
+                                    Qt.callLater(() => TerminalService.launchTerminal(wt ? "wt" : ""))
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 22; width: 26; radius: 11
                             color: (m3Root.clipboardPopupOpen || m3BarClipMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
                             Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 13; text: m3Root.hasSymbols ? "content_paste" : "📋"; color: (m3Root.clipboardPopupOpen || m3BarClipMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
                             MouseArea { id: m3BarClipMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleClipboardPopup()) }
@@ -2058,6 +2094,20 @@ Item {
                             color: (m3Root.trayPopupOpen || m3BarVertTrayMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
                             Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? (m3Root.trayPopupOpen ? "keyboard_arrow_up" : "keyboard_arrow_down") : "▾"; color: (m3Root.trayPopupOpen || m3BarVertTrayMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
                             MouseArea { id: m3BarVertTrayMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleTrayPopup()) }
+                        }
+                        Rectangle {
+                            width: 24; height: 24; radius: 12; anchors.horizontalCenter: parent.horizontalCenter
+                            color: m3BarVertTermMa.containsMouse ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                            Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? "terminal" : ">_"; color: m3BarVertTermMa.containsMouse ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                            MouseArea {
+                                id: m3BarVertTermMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: mouse => {
+                                    if (typeof TerminalService === "undefined") return
+                                    const wt = (mouse.button === Qt.RightButton)
+                                    Qt.callLater(() => TerminalService.launchTerminal(wt ? "wt" : ""))
+                                }
+                            }
                         }
                         Rectangle {
                             width: 24; height: 24; radius: 12; anchors.horizontalCenter: parent.horizontalCenter
@@ -2390,6 +2440,21 @@ Item {
 
                     Rectangle {
                         width: 28; height: 28; radius: 14; anchors.verticalCenter: parent.verticalCenter
+                        color: m3UniHTermMa.containsMouse ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? "terminal" : ">_"; color: m3UniHTermMa.containsMouse ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        MouseArea {
+                            id: m3UniHTermMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (typeof TerminalService === "undefined") return
+                                const wt = (mouse.button === Qt.RightButton)
+                                Qt.callLater(() => TerminalService.launchTerminal(wt ? "wt" : ""))
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 28; height: 28; radius: 14; anchors.verticalCenter: parent.verticalCenter
                         color: (m3Root.clipboardPopupOpen || m3UniHClipMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
                         Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? "content_paste" : "📋"; color: (m3Root.clipboardPopupOpen || m3UniHClipMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
                         MouseArea { id: m3UniHClipMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleClipboardPopup()) }
@@ -2696,6 +2761,21 @@ Item {
                         color: (m3Root.clipboardPopupOpen || m3UniVClipMa.containsMouse) ? m3Root.colPrimary : m3Root.colSurfaceVariant
                         Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 14; text: m3Root.hasSymbols ? "content_paste" : "📋"; color: (m3Root.clipboardPopupOpen || m3UniVClipMa.containsMouse) ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
                         MouseArea { id: m3UniVClipMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Qt.callLater(() => m3Root.toggleClipboardPopup()) }
+                    }
+
+                    Rectangle {
+                        width: 30; height: 30; radius: 15; anchors.horizontalCenter: parent.horizontalCenter
+                        color: m3UniVTermMa.containsMouse ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                        Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 15; text: m3Root.hasSymbols ? "terminal" : ">_"; color: m3UniVTermMa.containsMouse ? m3Root.colOnPrimary : m3Root.colOnLayer0 }
+                        MouseArea {
+                            id: m3UniVTermMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (typeof TerminalService === "undefined") return
+                                const wt = (mouse.button === Qt.RightButton)
+                                Qt.callLater(() => TerminalService.launchTerminal(wt ? "wt" : ""))
+                            }
+                        }
                     }
 
                     Rectangle {
