@@ -742,6 +742,17 @@ Item {
         onTriggered: m3Root.nowDate = new Date()
     }
 
+    Timer {
+        id: m3LiveBootSyncTimer
+        interval: 400
+        repeat: false
+        running: true
+        onTriggered: {
+            if (m3Root.globalUseSyncedColor && WallpaperService.liveWallpaperSync)
+                WallpaperService.resyncWallpaperPalette()
+        }
+    }
+
     function weatherQuip() {
         const desc = (WeatherService.conditionText || "").toLowerCase()
         if (desc.indexOf("rain") >= 0 || desc.indexOf("shower") >= 0)
@@ -3367,6 +3378,7 @@ Item {
     PanelWindow {
         id: m3SidebarWin
         property real slideK: m3Root.sidebarOpen ? 1.0 : 0.0
+        property bool sbQuitConfirmOpen: false
         Behavior on slideK {
             NumberAnimation { duration: 280; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.05, 0.7, 0.1, 1, 1, 1] }
         }
@@ -3427,6 +3439,7 @@ Item {
             } else {
                 sbFocusTimer.stop()
                 sbFocusRetryTimer.stop()
+                m3SidebarWin.sbQuitConfirmOpen = false
                 if (!m3Root.sidebarOpen)
                     m3Root.sidebarSubView = ""
                 m3Root.wifiPwSsid = ""
@@ -3445,7 +3458,7 @@ Item {
         Rectangle {
             id: sbCard
             focus: true
-            x: Math.round((1.0 - m3SidebarWin.slideK) * (m3SidebarWin.targetW + 16))
+            x: Math.round((1.0 - m3SidebarWin.slideK) * (m3SidebarWin.targetW + 16) * (m3Root.barEdge === "left" ? -1 : 1))
             y: 0
             width: parent.width; height: parent.height
             radius: 26
@@ -3454,7 +3467,9 @@ Item {
             clip: true
 
             Keys.onEscapePressed: {
-                if (m3Root.wifiPwSsid !== "") {
+                if (m3SidebarWin.sbQuitConfirmOpen) {
+                    m3SidebarWin.sbQuitConfirmOpen = false
+                } else if (m3Root.wifiPwSsid !== "") {
                     m3Root.wifiPwSsid = ""
                     wifiPwInput.text = ""
                 } else if (m3Root.sidebarSubView !== "") {
@@ -3495,13 +3510,21 @@ Item {
                                 { act: "wallpaper", ic: "wallpaper", fb: "🖼" },
                                 { act: "widgets", ic: "widgets", fb: "⊞" },
                                 { act: "settings", ic: "settings", fb: "⚙" },
-                                { act: "session", ic: "power_settings_new", fb: "⏻" }
+                                { act: "quit", ic: "power_settings_new", fb: "⏻" }
                             ]
                             delegate: Rectangle {
                                 required property var modelData
                                 width: 32; height: 32; radius: 16
-                                color: sbHdrMa.containsMouse ? m3Root.colPrimaryContainer : m3Root.colLayer2
-                                Text { anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 16; text: m3Root.hasSymbols ? modelData.ic : modelData.fb; color: modelData.act === "session" ? "#FFB4AB" : m3Root.colOnLayer0 }
+                                color: (modelData.act === "quit" && m3SidebarWin.sbQuitConfirmOpen)
+                                       ? "#93000A"
+                                       : (sbHdrMa.containsMouse ? m3Root.colPrimaryContainer : m3Root.colLayer2)
+                                Text {
+                                    anchors.centerIn: parent; font.family: m3Root.iconFontName; font.pixelSize: 16
+                                    text: m3Root.hasSymbols ? modelData.ic : modelData.fb
+                                    color: (modelData.act === "quit" && m3SidebarWin.sbQuitConfirmOpen)
+                                           ? "#FFDAD6"
+                                           : (modelData.act === "quit" ? "#FFB4AB" : m3Root.colOnLayer0)
+                                }
                                 MouseArea {
                                     id: sbHdrMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                     onClicked: {
@@ -3509,7 +3532,7 @@ Item {
                                         Qt.callLater(() => {
                                             if (act === "wallpaper") { m3Root.toggleWallpaperPicker() }
                                             else if (act === "widgets") m3Root.sidebarSubView = "widgets"
-                                            else if (act === "session") m3Root.toggleSessionScreen()
+                                            else if (act === "quit") m3SidebarWin.sbQuitConfirmOpen = !m3SidebarWin.sbQuitConfirmOpen
                                             else if (act === "settings" && m3Root.themeHub) {
                                                 m3Root.sidebarClosedAt = Date.now()
                                                 m3Root.sidebarOpen = false
@@ -4493,6 +4516,118 @@ Item {
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                             onClicked: { const ent = modelData; Qt.callLater(() => m3Root.setWorldCity(m3Root.worldClockEditSlot, ent)) }
+                        }
+                    }
+                }
+            }
+
+            // ---- IN-CARD QUIT CONFIRMATION OVERLAY ----
+            Rectangle {
+                id: sbQuitOverlay
+                visible: m3SidebarWin.sbQuitConfirmOpen
+                anchors.fill: parent
+                z: 40
+                radius: 26
+                color: Qt.rgba(0, 0, 0, 0.58)
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: m3SidebarWin.sbQuitConfirmOpen = false
+                }
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.width - 56
+                    height: sbQuitDialogCol.implicitHeight + 36
+                    radius: 24
+                    color: m3Root.colLayer1
+                    border.width: 1; border.color: m3Root.colLayer0Border
+
+                    MouseArea { anchors.fill: parent }
+
+                    Column {
+                        id: sbQuitDialogCol
+                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
+                        spacing: 12
+
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 48; height: 48; radius: 24
+                            color: "#93000A"
+                            Text {
+                                anchors.centerIn: parent
+                                font.family: m3Root.iconFontName; font.pixelSize: 22
+                                text: m3Root.hasSymbols ? "power_settings_new" : "⏻"
+                                color: "#FFDAD6"
+                            }
+                        }
+
+                        Column {
+                            width: parent.width; spacing: 4
+                            Text {
+                                width: parent.width; horizontalAlignment: Text.AlignHCenter
+                                text: "Quit SekaiDesk?"
+                                font.family: "Segoe UI"; font.pixelSize: 16; font.weight: Font.Bold
+                                color: m3Root.colOnLayer0
+                            }
+                            Text {
+                                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                                text: "Restores Windows taskbar and exits the app."
+                                font.family: "Segoe UI"; font.pixelSize: 11
+                                color: m3Root.colOnLayer1; opacity: 0.85
+                            }
+                        }
+
+                        Row {
+                            width: parent.width; spacing: 10
+                            Rectangle {
+                                width: (parent.width - 10) * 0.5; height: 38; radius: 19
+                                color: sbQuitCancelMa.containsMouse ? m3Root.colPrimaryContainer : m3Root.colLayer2
+                                Text {
+                                    anchors.centerIn: parent; text: "Cancel"
+                                    font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Bold
+                                    color: m3Root.colOnLayer0
+                                }
+                                MouseArea {
+                                    id: sbQuitCancelMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: m3SidebarWin.sbQuitConfirmOpen = false
+                                }
+                            }
+                            Rectangle {
+                                width: (parent.width - 10) * 0.5; height: 38; radius: 19
+                                color: sbQuitConfirmMa.containsMouse ? "#FFDAD6" : "#FFB4AB"
+                                Text {
+                                    anchors.centerIn: parent; text: "Quit App"
+                                    font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Bold
+                                    color: "#690005"
+                                }
+                                MouseArea {
+                                    id: sbQuitConfirmMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        m3SidebarWin.sbQuitConfirmOpen = false
+                                        m3Root.sidebarClosedAt = Date.now()
+                                        m3Root.sidebarOpen = false
+                                        Qt.callLater(() => SystemControl.quitApp())
+                                    }
+                                }
+                            }
+                        }
+
+                        Item {
+                            width: parent.width; height: 22
+                            Text {
+                                anchors.centerIn: parent
+                                text: "PC Power Menu (Lock / Sleep / Restart) ›"
+                                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.DemiBold
+                                color: sbPowerMenuLinkMa.containsMouse ? m3Root.colPrimary : m3Root.colOnLayer1
+                            }
+                            MouseArea {
+                                id: sbPowerMenuLinkMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    m3SidebarWin.sbQuitConfirmOpen = false
+                                    Qt.callLater(() => m3Root.toggleSessionScreen())
+                                }
+                            }
                         }
                     }
                 }

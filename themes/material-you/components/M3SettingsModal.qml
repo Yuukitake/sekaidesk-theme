@@ -663,6 +663,64 @@ PanelWindow {
                                 }
                             }
 
+                            // Live Wallpaper Color Sync (Wallpaper Engine / Lively / Dynamic)
+                            Rectangle {
+                                width: parent.width; height: 52; radius: 14
+                                color: m3Root.colLayer0
+                                Row {
+                                    anchors { left: parent.left; leftMargin: 12; right: liveWpRightRow.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                    Column {
+                                        width: parent.width; spacing: 1
+                                        Text { text: "Live Wallpaper Color Sync"; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.DemiBold; color: m3Root.colOnLayer0 }
+                                        Text {
+                                            width: parent.width; elide: Text.ElideRight
+                                            text: WallpaperService.liveWallpaperSource !== ""
+                                                  ? ("Active: " + WallpaperService.liveWallpaperSource)
+                                                  : "Wallpaper Engine · Lively · Dynamic wallpapers"
+                                            font.family: "Segoe UI"; font.pixelSize: 10; color: m3Root.colOnLayer1; opacity: 0.72
+                                        }
+                                    }
+                                }
+                                Row {
+                                    id: liveWpRightRow
+                                    anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 8
+                                    Rectangle {
+                                        width: 50; height: 26; radius: 13; anchors.verticalCenter: parent.verticalCenter
+                                        color: liveWpSyncMa.containsMouse ? m3Root.colPrimary : m3Root.colPrimaryContainer
+                                        Text {
+                                            anchors.centerIn: parent; text: "Sync"
+                                            font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                                            color: liveWpSyncMa.containsMouse ? m3Root.colOnPrimary : m3Root.colPrimary
+                                        }
+                                        MouseArea {
+                                            id: liveWpSyncMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: Qt.callLater(() => {
+                                                const pal = WallpaperService.extractCurrentPalette()
+                                                if (pal && pal.accentA && m3Root.themeHub)
+                                                    m3Root.themeHub.applyWallpaperPalette(pal)
+                                            })
+                                        }
+                                    }
+                                    Rectangle {
+                                        id: m3LiveWpSwitch
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 44; height: 24; radius: 12
+                                        color: WallpaperService.liveWallpaperSync ? m3Root.colPrimary : m3Root.colSurfaceVariant
+                                        Rectangle {
+                                            width: 18; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter
+                                            x: WallpaperService.liveWallpaperSync ? 23 : 3
+                                            color: WallpaperService.liveWallpaperSync ? m3Root.colOnPrimary : m3Root.colOnLayer1
+                                            Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: WallpaperService.setLiveWallpaperSync(!WallpaperService.liveWallpaperSync)
+                                        }
+                                    }
+                                }
+                            }
+
                             // Media Widget Auto-Hide
                             Rectangle {
                                 width: parent.width; height: 48; radius: 14
