@@ -9,7 +9,7 @@ PanelWindow {
     visible: m3Root.colorModalOpen
     readonly property bool showRotation: editScope === "widget" && m3Root.colorEditKey !== ""
     readonly property int targetW: 410
-    readonly property int targetH: showRotation ? 608 : 520
+    readonly property int targetH: showRotation ? 644 : 520
     property bool draggingNow: false
     property double lastDragMs: 0
     property int savedX: -9999
@@ -24,6 +24,8 @@ PanelWindow {
     property real curL: 0.68
     property string curHex: "#7AE0B8"
     property int curRot: 0
+    property bool curLocked: false
+    property bool curClickThrough: false
 
     readonly property var swatches: [
         "#7AE0B8", "#60A5FA", "#A78BFA", "#F472B6", "#FB7185", "#FB923C", "#FBBF24", "#A3E635",
@@ -76,6 +78,8 @@ PanelWindow {
         if (!hexInput.activeFocus)
             hexInput.text = curHex
         curRot = showRotation ? m3Root.widgetRotation(m3Root.colorEditKey) : 0
+        curLocked = showRotation ? m3Root.widgetLocked(m3Root.colorEditKey) : false
+        curClickThrough = showRotation ? m3Root.widgetClickThrough(m3Root.colorEditKey) : false
     }
 
     function applyRotation(deg) {
@@ -175,6 +179,12 @@ PanelWindow {
             if (m3Root.colorModalOpen && m3ColorWin.showRotation)
                 m3ColorWin.curRot = m3Root.widgetRotation(m3Root.colorEditKey)
         }
+        function onWidgetLockRevChanged() {
+            if (m3Root.colorModalOpen && m3ColorWin.showRotation) {
+                m3ColorWin.curLocked = m3Root.widgetLocked(m3Root.colorEditKey)
+                m3ColorWin.curClickThrough = m3Root.widgetClickThrough(m3Root.colorEditKey)
+            }
+        }
     }
 
     Rectangle {
@@ -227,7 +237,7 @@ PanelWindow {
         }
 
         Column {
-            anchors.fill: parent; anchors.margins: 18; spacing: 12
+            anchors.fill: parent; anchors.margins: 18; spacing: m3ColorWin.showRotation ? 10 : 12
 
             // Header
             Item {
@@ -731,6 +741,66 @@ PanelWindow {
                             onPressed: mouse => updateRot(mouse.x)
                             onPositionChanged: mouse => { if (pressed) updateRot(mouse.x) }
                         }
+                    }
+                }
+            }
+
+            // Lock Position + Click-Through pills (Rainmeter style)
+            Row {
+                visible: m3ColorWin.showRotation
+                width: parent.width; height: 38; spacing: 8
+
+                Rectangle {
+                    width: (parent.width - 8) * 0.5; height: 38; radius: 14
+                    color: m3ColorWin.curLocked ? m3Root.colPrimaryContainer : m3Root.colLayer0
+                    border.width: 1
+                    border.color: m3ColorWin.curLocked ? m3Root.colPrimary : m3Root.colLayer0Border
+
+                    Row {
+                        anchors.centerIn: parent; spacing: 6
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            font.family: m3Root.iconFontName; font.pixelSize: 15
+                            text: m3Root.hasSymbols ? (m3ColorWin.curLocked ? "lock" : "lock_open") : (m3ColorWin.curLocked ? "🔒" : "🔓")
+                            color: m3ColorWin.curLocked ? m3Root.colPrimary : m3Root.colOnLayer1
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Lock Position"
+                            font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                            color: m3ColorWin.curLocked ? m3Root.colOnPrimaryContainer : m3Root.colOnLayer0
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: m3Root.setWidgetLocked(m3Root.colorEditKey, !m3ColorWin.curLocked)
+                    }
+                }
+
+                Rectangle {
+                    width: (parent.width - 8) * 0.5; height: 38; radius: 14
+                    color: m3ColorWin.curClickThrough ? m3Root.colPrimaryContainer : m3Root.colLayer0
+                    border.width: 1
+                    border.color: m3ColorWin.curClickThrough ? m3Root.colPrimary : m3Root.colLayer0Border
+
+                    Row {
+                        anchors.centerIn: parent; spacing: 6
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            font.family: m3Root.iconFontName; font.pixelSize: 15
+                            text: m3Root.hasSymbols ? (m3ColorWin.curClickThrough ? "do_not_touch" : "touch_app") : "👻"
+                            color: m3ColorWin.curClickThrough ? m3Root.colPrimary : m3Root.colOnLayer1
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Click-Through"
+                            font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                            color: m3ColorWin.curClickThrough ? m3Root.colOnPrimaryContainer : m3Root.colOnLayer0
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: m3Root.setWidgetClickThrough(m3Root.colorEditKey, !m3ColorWin.curClickThrough)
                     }
                 }
             }

@@ -435,6 +435,8 @@ Item {
             ConfigStore.set("m3.widget." + keys[i] + ".y", -9999)
             ConfigStore.set("m3.widget." + keys[i] + ".scalePct", 100)
             ConfigStore.set("m3.widget." + keys[i] + ".rotDeg", 0)
+            ConfigStore.set("m3.widget." + keys[i] + ".locked", false)
+            ConfigStore.set("m3.widget." + keys[i] + ".clickThrough", false)
             ConfigStore.set("m3.widget." + keys[i] + ".useSynced", true)
             const defVis = (keys[i] !== "calendar" && keys[i] !== "notes" && keys[i] !== "todo" && keys[i] !== "flipClock" && keys[i] !== "modularClock")
             ConfigStore.set("m3.widget." + keys[i] + ".visible", defVis)
@@ -446,6 +448,7 @@ Item {
         widgetResetGen += 1
         widgetVisGen += 1
         widgetRotRev += 1
+        widgetLockRev += 1
         colorRev += 1
         prefsRev += 1
     }
@@ -529,6 +532,82 @@ Item {
         while (norm < -180) norm += 360
         ConfigStore.set("m3.widget." + key + ".rotDeg", norm)
         widgetRotRev += 1
+    }
+
+    property int widgetLockRev: 0
+
+    function widgetLocked(key) {
+        const _r = widgetLockRev
+        const _t = widgetResetGen
+        if (!key || key === "")
+            return false
+        return ConfigStore.boolValue("m3.widget." + key + ".locked", false)
+    }
+
+    function setWidgetLocked(key, on) {
+        if (!key || key === "")
+            return
+        ConfigStore.set("m3.widget." + key + ".locked", !!on)
+        widgetLockRev += 1
+    }
+
+    function widgetClickThrough(key) {
+        const _r = widgetLockRev
+        const _t = widgetResetGen
+        if (!key || key === "")
+            return false
+        return ConfigStore.boolValue("m3.widget." + key + ".clickThrough", false)
+    }
+
+    function setWidgetClickThrough(key, on) {
+        if (!key || key === "")
+            return
+        ConfigStore.set("m3.widget." + key + ".clickThrough", !!on)
+        widgetLockRev += 1
+    }
+
+    function allWidgetsLocked() {
+        const _r = widgetLockRev
+        const _t = widgetResetGen
+        const keys = ["userCard", "worldClock", "digitalClock", "cookieClock", "mondClock", "flipClock", "modularClock", "media", "weather", "resources", "calendar", "notes", "todo"]
+        let anyShown = false
+        for (let i = 0; i < keys.length; ++i) {
+            if (isWidgetShown(keys[i])) {
+                anyShown = true
+                if (!ConfigStore.boolValue("m3.widget." + keys[i] + ".locked", false))
+                    return false
+            }
+        }
+        return anyShown
+    }
+
+    function setAllWidgetsLocked(on) {
+        const keys = ["userCard", "worldClock", "digitalClock", "cookieClock", "mondClock", "flipClock", "modularClock", "media", "weather", "resources", "calendar", "notes", "todo"]
+        for (let i = 0; i < keys.length; ++i)
+            ConfigStore.set("m3.widget." + keys[i] + ".locked", !!on)
+        widgetLockRev += 1
+    }
+
+    function allWidgetsClickThrough() {
+        const _r = widgetLockRev
+        const _t = widgetResetGen
+        const keys = ["userCard", "worldClock", "digitalClock", "cookieClock", "mondClock", "flipClock", "modularClock", "media", "weather", "resources", "calendar", "notes", "todo"]
+        let anyShown = false
+        for (let i = 0; i < keys.length; ++i) {
+            if (isWidgetShown(keys[i])) {
+                anyShown = true
+                if (!ConfigStore.boolValue("m3.widget." + keys[i] + ".clickThrough", false))
+                    return false
+            }
+        }
+        return anyShown
+    }
+
+    function setAllWidgetsClickThrough(on) {
+        const keys = ["userCard", "worldClock", "digitalClock", "cookieClock", "mondClock", "flipClock", "modularClock", "media", "weather", "resources", "calendar", "notes", "todo"]
+        for (let i = 0; i < keys.length; ++i)
+            ConfigStore.set("m3.widget." + keys[i] + ".clickThrough", !!on)
+        widgetLockRev += 1
     }
 
     function widgetUseSynced(key) {
@@ -951,18 +1030,21 @@ Item {
         readonly property real k: m3Root.uiScale * effScale
 
         readonly property bool isShown: m3Root.isWidgetShown(widgetKey)
+        readonly property bool isLocked: m3Root.widgetLocked(widgetKey)
+        readonly property bool isClickThrough: m3Root.widgetClickThrough(widgetKey)
         readonly property int rotDeg: m3Root.widgetRotation(widgetKey)
         readonly property real rotRad: Math.abs(rotDeg) * Math.PI / 180.0
         readonly property real rotCos: Math.abs(Math.cos(rotRad))
         readonly property real rotSin: Math.abs(Math.sin(rotRad))
+        readonly property int rotPad: (rotDeg === 0) ? 0 : 8
         readonly property int unrotW: Math.round(baseW * k)
         readonly property int unrotH: Math.round(baseH * k)
         readonly property int targetW: (rotDeg === 0)
             ? unrotW
-            : Math.max(40, Math.ceil((baseW * rotCos + baseH * rotSin) * k) + 2)
+            : Math.max(40, Math.ceil((baseW * rotCos + baseH * rotSin) * k) + rotPad)
         readonly property int targetH: (rotDeg === 0)
             ? unrotH
-            : Math.max(40, Math.ceil((baseW * rotSin + baseH * rotCos) * k) + 2)
+            : Math.max(40, Math.ceil((baseW * rotSin + baseH * rotCos) * k) + rotPad)
         readonly property int padX: Math.round((targetW - unrotW) * 0.5)
         readonly property int padY: Math.round((targetH - unrotH) * 0.5)
         readonly property int savedX: {
@@ -985,6 +1067,67 @@ Item {
         property double lastDragMs: 0
         readonly property bool isHovered: dwWinHover.hovered
 
+        function computeRotatedMask() {
+            if ((rotDeg % 90) === 0 || m3Root.widgetEditMode || resizingNow)
+                return []
+            const w = targetW
+            const h = targetH
+            if (w <= 0 || h <= 0)
+                return []
+            const cx = w * 0.5
+            const cy = h * 0.5
+            const hw = unrotW * 0.5 + 8
+            const hh = unrotH * 0.5 + 8
+            const rad = rotDeg * Math.PI / 180.0
+            const c = Math.cos(rad)
+            const s = Math.sin(rad)
+            const corners = [
+                [-hw, -hh],
+                [ hw, -hh],
+                [ hw,  hh],
+                [-hw,  hh]
+            ]
+            const pts = []
+            for (let i = 0; i < 4; ++i) {
+                const px = corners[i][0]
+                const py = corners[i][1]
+                pts.push({ x: cx + px * c - py * s, y: cy + px * s + py * c })
+            }
+            const step = Math.max(4, Math.ceil(h / 28))
+            const out = []
+            for (let y0 = 0; y0 < h; y0 += step) {
+                const y1 = Math.min(h, y0 + step)
+                let minX = w + 1
+                let maxX = -1
+                for (let i = 0; i < 4; ++i) {
+                    const a = pts[i]
+                    const b = pts[(i + 1) % 4]
+                    if (a.y >= y0 && a.y <= y1) {
+                        if (a.x < minX) minX = a.x
+                        if (a.x > maxX) maxX = a.x
+                    }
+                    const dy = b.y - a.y
+                    if (Math.abs(dy) > 0.0001) {
+                        const ys = [y0, y1]
+                        for (let kIdx = 0; kIdx < 2; ++kIdx) {
+                            const yt = ys[kIdx]
+                            const t = (yt - a.y) / dy
+                            if (t >= 0.0 && t <= 1.0) {
+                                const xi = a.x + t * (b.x - a.x)
+                                if (xi < minX) minX = xi
+                                if (xi > maxX) maxX = xi
+                            }
+                        }
+                    }
+                }
+                const rx = Math.max(0, Math.floor(minX))
+                const rx2 = Math.min(w, Math.ceil(maxX))
+                if (rx2 > rx)
+                    out.push({ x: rx, y: y0, width: rx2 - rx, height: y1 - y0 })
+            }
+            return out
+        }
+
         function syncGeo() {
             if (!draggingNow && !resizingNow)
                 setPanelGeometry(targetX, targetY, targetW, targetH)
@@ -993,6 +1136,15 @@ Item {
         visible: !m3Root.fullscreenActive && isShown
         desktopLayer: true
         desktopAllowFocus: allowFocus
+        clickThrough: isClickThrough && !m3Root.widgetEditMode && !resizingNow
+        mask: {
+            const _r = rotDeg
+            const _w = targetW
+            const _h = targetH
+            const _e = m3Root.widgetEditMode
+            const _z = resizingNow
+            return computeRotatedMask()
+        }
         color: "transparent"
 
         Component.onCompleted: syncGeo()
@@ -1017,8 +1169,9 @@ Item {
                 id: dwDragMa
                 anchors.fill: parent
                 z: -10
+                enabled: !dwWin.isLocked && !dwWin.isClickThrough
                 acceptedButtons: Qt.LeftButton
-                cursorShape: dwWin.draggingNow ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                cursorShape: (dwWin.isLocked || dwWin.isClickThrough) ? Qt.ArrowCursor : (dwWin.draggingNow ? Qt.ClosedHandCursor : Qt.OpenHandCursor)
                 onPressed: {
                     dwWin.draggingNow = true
                     dwWin.lastDragMs = Date.now()
@@ -1058,72 +1211,202 @@ Item {
             anchors.fill: parent
             z: 50
 
-            HoverHandler { id: dwWinHover }
-
-            TapHandler {
-                id: dwRightClickTap
-                acceptedButtons: Qt.RightButton
-                onTapped: Qt.callLater(() => m3Root.openWidgetColorEditor(dwWin.widgetKey, dwWin.widgetTitle))
-            }
-
-            MouseArea {
-                id: dwEditClickMa
-                anchors.fill: parent
-                z: 2
-                visible: m3Root.widgetEditMode
-                acceptedButtons: Qt.LeftButton
-                cursorShape: dwWin.draggingNow ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                onPressed: {
-                    dwWin.draggingNow = true
-                    dwWin.lastDragMs = Date.now()
-                    dwWin.beginNativeDrag(0, 44, m3Root.sw - 40, m3Root.sh - 40)
-                }
-                onPositionChanged: {
-                    if (!dwWin.draggingNow)
-                        return
-                    const now = Date.now()
-                    if ((now - dwWin.lastDragMs) >= 16) {
-                        dwWin.lastDragMs = now
-                        dwWin.stepNativeDrag()
-                    }
-                }
-                onReleased: {
-                    if (dwWin.draggingNow) {
-                        dwWin.stepNativeDrag()
-                        dwWin.endNativeDrag()
-                        dwWin.draggingNow = false
-                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.x + dwWin.padX)
-                        ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.y + dwWin.padY)
-                        dwWin.scaleRev += 1
-                    }
-                }
-                onCanceled: {
-                    if (dwWin.draggingNow) {
-                        dwWin.endNativeDrag()
-                        dwWin.draggingNow = false
-                    }
-                }
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                radius: 14
-                color: "transparent"
-                border.width: 1
-                border.color: Qt.rgba(m3Root.colPrimary.r, m3Root.colPrimary.g, m3Root.colPrimary.b, 0.35)
-                visible: (m3Root.widgetEditMode || dwWin.resizingNow) && dwWin.rotDeg !== 0
-            }
-
-            Rectangle {
+            Item {
+                id: dwHitBox
                 anchors.centerIn: parent
                 width: dwWin.unrotW
                 height: dwWin.unrotH
                 rotation: dwWin.rotDeg
-                radius: Math.round(28 * dwWin.k)
-                color: "transparent"
-                border.width: 2
-                border.color: m3Root.colPrimary
-                visible: m3Root.widgetEditMode || dwWin.resizingNow
+
+                HoverHandler { id: dwWinHover }
+
+                TapHandler {
+                    id: dwRightClickTap
+                    acceptedButtons: Qt.RightButton
+                    onTapped: Qt.callLater(() => m3Root.openWidgetColorEditor(dwWin.widgetKey, dwWin.widgetTitle))
+                }
+
+                MouseArea {
+                    id: dwEditClickMa
+                    anchors.fill: parent
+                    z: 2
+                    visible: m3Root.widgetEditMode
+                    enabled: !dwWin.isLocked
+                    acceptedButtons: Qt.LeftButton
+                    cursorShape: dwWin.isLocked ? Qt.ArrowCursor : (dwWin.draggingNow ? Qt.ClosedHandCursor : Qt.OpenHandCursor)
+                    onPressed: {
+                        dwWin.draggingNow = true
+                        dwWin.lastDragMs = Date.now()
+                        dwWin.beginNativeDrag(0, 44, m3Root.sw - 40, m3Root.sh - 40)
+                    }
+                    onPositionChanged: {
+                        if (!dwWin.draggingNow)
+                            return
+                        const now = Date.now()
+                        if ((now - dwWin.lastDragMs) >= 16) {
+                            dwWin.lastDragMs = now
+                            dwWin.stepNativeDrag()
+                        }
+                    }
+                    onReleased: {
+                        if (dwWin.draggingNow) {
+                            dwWin.stepNativeDrag()
+                            dwWin.endNativeDrag()
+                            dwWin.draggingNow = false
+                            ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.x + dwWin.padX)
+                            ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.y + dwWin.padY)
+                            dwWin.scaleRev += 1
+                        }
+                    }
+                    onCanceled: {
+                        if (dwWin.draggingNow) {
+                            dwWin.endNativeDrag()
+                            dwWin.draggingNow = false
+                        }
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Math.round(28 * dwWin.k)
+                    color: "transparent"
+                    border.width: 2
+                    border.color: m3Root.colPrimary
+                    visible: m3Root.widgetEditMode || dwWin.resizingNow
+                }
+
+                Repeater {
+                    model: [
+                        { east: false, south: false },
+                        { east: true,  south: false },
+                        { east: false, south: true  },
+                        { east: true,  south: true  }
+                    ]
+                    delegate: Item {
+                        id: dwCornerGrip
+                        required property var modelData
+                        readonly property bool east: modelData.east
+                        readonly property bool south: modelData.south
+
+                        visible: m3Root.widgetEditMode || dwWin.resizingNow || (east && south && dwWinHover.hovered && !dwWin.isLocked && !dwWin.isClickThrough)
+                        x: east ? (dwHitBox.width - 14) : -10
+                        y: south ? (dwHitBox.height - 14) : -10
+                        width: 24; height: 24
+                        z: 6
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: (dwCornerMa.containsMouse || dwCornerMa.pressed) ? 16 : 12
+                            height: width
+                            radius: width * 0.5
+                            color: m3Root.colPrimary
+                            border.width: 2; border.color: m3Root.colLayer0
+                            Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                        }
+
+                        MouseArea {
+                            id: dwCornerMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            preventStealing: true
+                            cursorShape: (dwCornerGrip.east === dwCornerGrip.south) ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+
+                            property real startGx: 0
+                            property real startGy: 0
+                            property real startAnchorGx: 0
+                            property real startAnchorGy: 0
+                            property real startCenterGx: 0
+                            property real startCenterGy: 0
+                            property real startVecX: 1
+                            property real startVecY: 1
+                            property real startVecLen2: 100
+                            property real startScale: 1.0
+                            property bool didResizeMove: false
+
+                            onPressed: mouse => {
+                                const gp = mapToGlobal(mouse.x, mouse.y)
+                                const oppG = dwHitBox.mapToGlobal(dwCornerGrip.east ? 0 : dwHitBox.width, dwCornerGrip.south ? 0 : dwHitBox.height)
+                                const ctrG = dwHitBox.mapToGlobal(dwHitBox.width * 0.5, dwHitBox.height * 0.5)
+                                startGx = gp.x
+                                startGy = gp.y
+                                startAnchorGx = oppG.x
+                                startAnchorGy = oppG.y
+                                startCenterGx = ctrG.x
+                                startCenterGy = ctrG.y
+                                startVecX = gp.x - oppG.x
+                                startVecY = gp.y - oppG.y
+                                startVecLen2 = Math.max(100.0, startVecX * startVecX + startVecY * startVecY)
+                                startScale = dwWin.effScale
+                                didResizeMove = false
+                                dwWin.liveScale = startScale
+                                dwWin.liveX = dwWin.x
+                                dwWin.liveY = dwWin.y
+                                dwWin.lastResizeMs = 0
+                                dwWin.resizingNow = true
+                            }
+                            onPositionChanged: mouse => {
+                                if (!pressed || !dwWin.resizingNow)
+                                    return
+                                const now = Date.now()
+                                if ((now - dwWin.lastResizeMs) < 16)
+                                    return
+                                dwWin.lastResizeMs = now
+                                const gp = mapToGlobal(mouse.x, mouse.y)
+                                const curVx = gp.x - startAnchorGx
+                                const curVy = gp.y - startAnchorGy
+                                const proj = (curVx * startVecX + curVy * startVecY) / startVecLen2
+                                const clamped = Math.max(0.55, Math.min(1.85, startScale * proj))
+                                const ratio = clamped / Math.max(0.01, startScale)
+                                const newCx = startAnchorGx + (startCenterGx - startAnchorGx) * ratio
+                                const newCy = startAnchorGy + (startCenterGy - startAnchorGy) * ratio
+                                const newK = m3Root.uiScale * clamped
+                                const nw = (dwWin.rotDeg === 0)
+                                    ? Math.round(dwWin.baseW * newK)
+                                    : Math.max(40, Math.ceil((dwWin.baseW * dwWin.rotCos + dwWin.baseH * dwWin.rotSin) * newK) + dwWin.rotPad)
+                                const nh = (dwWin.rotDeg === 0)
+                                    ? Math.round(dwWin.baseH * newK)
+                                    : Math.max(40, Math.ceil((dwWin.baseW * dwWin.rotSin + dwWin.baseH * dwWin.rotCos) * newK) + dwWin.rotPad)
+                                const nx = Math.max(0, Math.min(Math.max(0, m3Root.sw - nw), Math.round(newCx - nw * 0.5)))
+                                const ny = Math.max(36, Math.min(Math.max(36, m3Root.sh - nh), Math.round(newCy - nh * 0.5)))
+                                didResizeMove = true
+                                dwWin.liveScale = clamped
+                                dwWin.liveX = nx
+                                dwWin.liveY = ny
+                                dwWin.setPanelGeometry(nx, ny, nw, nh)
+                            }
+                            function finishCornerResize() {
+                                if (!dwWin.resizingNow)
+                                    return
+                                const pct = Math.max(55, Math.min(185, Math.round(dwWin.liveScale * 100)))
+                                ConfigStore.set("m3.widget." + dwWin.widgetKey + ".scalePct", pct)
+                                if (didResizeMove) {
+                                    const finalK = m3Root.uiScale * (pct / 100.0)
+                                    const finalW0 = Math.round(dwWin.baseW * finalK)
+                                    const finalH0 = Math.round(dwWin.baseH * finalK)
+                                    const finalW = (dwWin.rotDeg === 0)
+                                        ? finalW0
+                                        : Math.max(40, Math.ceil((dwWin.baseW * dwWin.rotCos + dwWin.baseH * dwWin.rotSin) * finalK) + dwWin.rotPad)
+                                    const finalH = (dwWin.rotDeg === 0)
+                                        ? finalH0
+                                        : Math.max(40, Math.ceil((dwWin.baseW * dwWin.rotSin + dwWin.baseH * dwWin.rotCos) * finalK) + dwWin.rotPad)
+                                    const finalPadX = Math.round((finalW - finalW0) * 0.5)
+                                    const finalPadY = Math.round((finalH - finalH0) * 0.5)
+                                    ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.liveX + finalPadX)
+                                    ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.liveY + finalPadY)
+                                }
+                                dwWin.scaleRev += 1
+                                dwWin.resizingNow = false
+                                dwWin.syncGeo()
+                            }
+                            onReleased: finishCornerResize()
+                            onCanceled: finishCornerResize()
+                            onDoubleClicked: {
+                                ConfigStore.set("m3.widget." + dwWin.widgetKey + ".scalePct", 100)
+                                dwWin.scaleRev += 1
+                            }
+                        }
+                    }
+                }
             }
 
             Row {
@@ -1131,7 +1414,30 @@ Item {
                 anchors.top: parent.top; anchors.right: parent.right
                 anchors.topMargin: 8; anchors.rightMargin: 8
                 spacing: 6
-                z: 5
+                z: 8
+
+                Rectangle {
+                    visible: m3Root.widgetEditMode && (dwWin.isLocked || dwWin.isClickThrough)
+                    width: 24; height: 24; radius: 12
+                    color: m3Root.colPrimaryContainer
+                    border.width: 1; border.color: m3Root.colPrimary
+                    Text {
+                        anchors.centerIn: parent
+                        font.family: m3Root.iconFontName; font.pixelSize: 13
+                        text: m3Root.hasSymbols ? (dwWin.isClickThrough ? "do_not_touch" : "lock") : (dwWin.isClickThrough ? "👻" : "🔒")
+                        color: m3Root.colPrimary
+                    }
+                    MouseArea {
+                        id: dwLockBadgeMa
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (dwWin.isClickThrough)
+                                m3Root.setWidgetClickThrough(dwWin.widgetKey, false)
+                            else
+                                m3Root.setWidgetLocked(dwWin.widgetKey, false)
+                        }
+                    }
+                }
 
                 Rectangle {
                     visible: m3Root.widgetEditMode
@@ -1219,127 +1525,6 @@ Item {
                         id: dwHideWidgetMa
                         anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                         onClicked: Qt.callLater(() => m3Root.setWidgetShown(dwWin.widgetKey, false))
-                    }
-                }
-            }
-
-            Repeater {
-                model: [
-                    { east: false, south: false },
-                    { east: true,  south: false },
-                    { east: false, south: true  },
-                    { east: true,  south: true  }
-                ]
-                delegate: Item {
-                    id: dwCornerGrip
-                    required property var modelData
-                    readonly property bool east: modelData.east
-                    readonly property bool south: modelData.south
-
-                    visible: m3Root.widgetEditMode || dwWin.resizingNow || (east && south && dwWinHover.hovered)
-                    x: east ? Math.max(0, dwChromeLayer.width - 22) : -2
-                    y: south ? Math.max(0, dwChromeLayer.height - 22) : -2
-                    width: 24; height: 24
-                    z: 6
-
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: (dwCornerMa.containsMouse || dwCornerMa.pressed) ? 16 : 12
-                        height: width
-                        radius: width * 0.5
-                        color: m3Root.colPrimary
-                        border.width: 2; border.color: m3Root.colLayer0
-                        Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-                    }
-
-                    MouseArea {
-                        id: dwCornerMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        preventStealing: true
-                        cursorShape: (dwCornerGrip.east === dwCornerGrip.south) ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
-
-                        property real startGx: 0
-                        property real startGy: 0
-                        property real startScale: 1.0
-                        property int startX: 0
-                        property int startY: 0
-                        property int startW: 0
-                        property int startH: 0
-
-                        onPressed: mouse => {
-                            const gp = mapToGlobal(mouse.x, mouse.y)
-                            startGx = gp.x
-                            startGy = gp.y
-                            startScale = dwWin.effScale
-                            startX = dwWin.x
-                            startY = dwWin.y
-                            startW = dwWin.width
-                            startH = dwWin.height
-                            dwWin.liveScale = startScale
-                            dwWin.liveX = startX
-                            dwWin.liveY = startY
-                            dwWin.lastResizeMs = Date.now()
-                            dwWin.resizingNow = true
-                        }
-                        onPositionChanged: mouse => {
-                            if (!pressed || !dwWin.resizingNow)
-                                return
-                            const gp = mapToGlobal(mouse.x, mouse.y)
-                            const dx = dwCornerGrip.east ? (gp.x - startGx) : (startGx - gp.x)
-                            const dy = dwCornerGrip.south ? (gp.y - startGy) : (startGy - gp.y)
-                            const rotPad = (dwWin.rotDeg === 0) ? 0 : 2
-                            const ux = Math.max(1, (dwWin.baseW * dwWin.rotCos + dwWin.baseH * dwWin.rotSin) * m3Root.uiScale)
-                            const uy = Math.max(1, (dwWin.baseW * dwWin.rotSin + dwWin.baseH * dwWin.rotCos) * m3Root.uiScale)
-                            const sx = (startW - rotPad + dx) / ux
-                            const sy = (startH - rotPad + dy) / uy
-                            const cand = (Math.abs(dx / Math.max(1, startW)) >= Math.abs(dy / Math.max(1, startH))) ? sx : sy
-                            const clamped = Math.max(0.55, Math.min(1.85, cand))
-                            const nw = (dwWin.rotDeg === 0) ? Math.round(ux * clamped) : Math.max(40, Math.ceil(ux * clamped) + 2)
-                            const nh = (dwWin.rotDeg === 0) ? Math.round(uy * clamped) : Math.max(40, Math.ceil(uy * clamped) + 2)
-                            let nx = dwCornerGrip.east ? startX : (startX + startW - nw)
-                            let ny = dwCornerGrip.south ? startY : (startY + startH - nh)
-                            nx = Math.max(0, Math.min(Math.max(0, m3Root.sw - nw), nx))
-                            ny = Math.max(44, Math.min(Math.max(44, m3Root.sh - nh), ny))
-                            dwWin.liveScale = clamped
-                            dwWin.liveX = nx
-                            dwWin.liveY = ny
-                            const now = Date.now()
-                            if ((now - dwWin.lastResizeMs) >= 16) {
-                                dwWin.lastResizeMs = now
-                                dwWin.setPanelGeometry(nx, ny, nw, nh)
-                            }
-                        }
-                        function finishCornerResize() {
-                            if (!dwWin.resizingNow)
-                                return
-                            const pct = Math.max(55, Math.min(185, Math.round(dwWin.liveScale * 100)))
-                            ConfigStore.set("m3.widget." + dwWin.widgetKey + ".scalePct", pct)
-                            if (!dwCornerGrip.east || !dwCornerGrip.south) {
-                                const finalK = m3Root.uiScale * (pct / 100.0)
-                                const finalW0 = Math.round(dwWin.baseW * finalK)
-                                const finalH0 = Math.round(dwWin.baseH * finalK)
-                                const finalW = (dwWin.rotDeg === 0)
-                                    ? finalW0
-                                    : Math.max(40, Math.ceil((dwWin.baseW * dwWin.rotCos + dwWin.baseH * dwWin.rotSin) * finalK) + 2)
-                                const finalH = (dwWin.rotDeg === 0)
-                                    ? finalH0
-                                    : Math.max(40, Math.ceil((dwWin.baseW * dwWin.rotSin + dwWin.baseH * dwWin.rotCos) * finalK) + 2)
-                                const finalPadX = Math.round((finalW - finalW0) * 0.5)
-                                const finalPadY = Math.round((finalH - finalH0) * 0.5)
-                                ConfigStore.set("m3.widget." + dwWin.widgetKey + ".x", dwWin.liveX + finalPadX)
-                                ConfigStore.set("m3.widget." + dwWin.widgetKey + ".y", dwWin.liveY + finalPadY)
-                            }
-                            dwWin.scaleRev += 1
-                            dwWin.resizingNow = false
-                            dwWin.syncGeo()
-                        }
-                        onReleased: finishCornerResize()
-                        onCanceled: finishCornerResize()
-                        onDoubleClicked: {
-                            ConfigStore.set("m3.widget." + dwWin.widgetKey + ".scalePct", 100)
-                            dwWin.scaleRev += 1
-                        }
                     }
                 }
             }
@@ -4506,7 +4691,7 @@ Item {
                                 color: m3Root.colOnLayer0
                             }
                             Text {
-                                text: "Drag corners to resize  \u00B7  Right-click widget for color"
+                                text: "Resize corners  \u00B7  Rotate  \u00B7  Unlocks click-through"
                                 font.family: "Segoe UI"; font.pixelSize: 10
                                 color: m3Root.colOnLayer1; opacity: 0.78
                             }
@@ -4532,8 +4717,67 @@ Item {
                     }
                 }
 
+                // Quick Lock All + Click-Through All controls (Rainmeter style)
+                Row {
+                    width: parent.width; height: 36; spacing: 8
+
+                    Rectangle {
+                        readonly property bool allLocked: m3Root.allWidgetsLocked()
+                        width: (parent.width - 8) * 0.5; height: 36; radius: 16
+                        color: allLocked ? m3Root.colPrimaryContainer : m3Root.colLayer2
+                        border.width: 1
+                        border.color: allLocked ? m3Root.colPrimary : m3Root.colLayer0Border
+                        Row {
+                            anchors.centerIn: parent; spacing: 6
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                font.family: m3Root.iconFontName; font.pixelSize: 15
+                                text: m3Root.hasSymbols ? (parent.parent.allLocked ? "lock" : "lock_open") : (parent.parent.allLocked ? "🔒" : "🔓")
+                                color: parent.parent.allLocked ? m3Root.colPrimary : m3Root.colOnLayer1
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: parent.parent.allLocked ? "Unlock All" : "Lock All"
+                                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                                color: parent.parent.allLocked ? m3Root.colOnPrimaryContainer : m3Root.colOnLayer0
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: Qt.callLater(() => m3Root.setAllWidgetsLocked(!parent.allLocked))
+                        }
+                    }
+
+                    Rectangle {
+                        readonly property bool allCt: m3Root.allWidgetsClickThrough()
+                        width: (parent.width - 8) * 0.5; height: 36; radius: 16
+                        color: allCt ? m3Root.colPrimaryContainer : m3Root.colLayer2
+                        border.width: 1
+                        border.color: allCt ? m3Root.colPrimary : m3Root.colLayer0Border
+                        Row {
+                            anchors.centerIn: parent; spacing: 6
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                font.family: m3Root.iconFontName; font.pixelSize: 15
+                                text: m3Root.hasSymbols ? (parent.parent.allCt ? "do_not_touch" : "touch_app") : "👻"
+                                color: parent.parent.allCt ? m3Root.colPrimary : m3Root.colOnLayer1
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Click-Thru All"
+                                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                                color: parent.parent.allCt ? m3Root.colOnPrimaryContainer : m3Root.colOnLayer0
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: Qt.callLater(() => m3Root.setAllWidgetsClickThrough(!parent.allCt))
+                        }
+                    }
+                }
+
                 ListView {
-                    width: parent.width; height: parent.height - 108; spacing: 8; clip: true
+                    width: parent.width; height: parent.height - 156; spacing: 8; clip: true
                     model: [
                         { key: "userCard",     name: "User Card",           sub: "Avatar, uptime, weather quip & quick actions", ic: "account_circle", fb: "👤" },
                         { key: "mondClock",    name: "Mond Clock",          sub: "Anurati + Quicksand Rainmeter aesthetic clock", ic: "text_fields",    fb: "🕰" },
@@ -4550,32 +4794,72 @@ Item {
                         { key: "todo",         name: "Todo & Focus",  sub: "Synced tasks & Pomodoro timer",               ic: "checklist",      fb: "☑" }
                     ]
                     delegate: Rectangle {
+                        id: wMgrCard
                         required property var modelData
                         readonly property bool shown: m3Root.isWidgetShown(modelData.key)
+                        readonly property bool isLocked: m3Root.widgetLocked(modelData.key)
+                        readonly property bool isCt: m3Root.widgetClickThrough(modelData.key)
                         width: ListView.view.width; height: 56; radius: 20
                         color: shown ? m3Root.colPrimaryContainer : m3Root.colLayer2
                         border.width: shown ? 1 : 0; border.color: m3Root.colPrimary
 
+                        MouseArea {
+                            anchors.fill: parent; z: 0; cursorShape: Qt.PointingHandCursor
+                            onClicked: { const k = wMgrCard.modelData.key; const nextOn = !wMgrCard.shown; Qt.callLater(() => m3Root.setWidgetShown(k, nextOn)) }
+                        }
+
                         Row {
-                            anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14; spacing: 12
-                            Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 20; text: m3Root.hasSymbols ? modelData.ic : modelData.fb; color: shown ? m3Root.colPrimary : m3Root.colOnLayer1 }
+                            anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 12; spacing: 8; z: 1
+                            Text { anchors.verticalCenter: parent.verticalCenter; font.family: m3Root.iconFontName; font.pixelSize: 20; text: m3Root.hasSymbols ? wMgrCard.modelData.ic : wMgrCard.modelData.fb; color: wMgrCard.shown ? m3Root.colPrimary : m3Root.colOnLayer1 }
                             Column {
-                                anchors.verticalCenter: parent.verticalCenter; width: parent.width - 88; spacing: 1
-                                Text { width: parent.width; elide: Text.ElideRight; text: modelData.name; font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Bold; color: m3Root.colOnLayer0 }
-                                Text { width: parent.width; elide: Text.ElideRight; text: modelData.sub; font.family: "Segoe UI"; font.pixelSize: 10; color: m3Root.colOnLayer1 }
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: wMgrCard.shown ? Math.max(80, parent.width - 148) : Math.max(80, parent.width - 78)
+                                spacing: 1
+                                Text { width: parent.width; elide: Text.ElideRight; text: wMgrCard.modelData.name; font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Bold; color: m3Root.colOnLayer0 }
+                                Text { width: parent.width; elide: Text.ElideRight; text: wMgrCard.modelData.sub; font.family: "Segoe UI"; font.pixelSize: 10; color: m3Root.colOnLayer1 }
                             }
                             Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter; width: 46; height: 26; radius: 13; color: shown ? m3Root.colPrimary : m3Root.colLayer0
+                                visible: wMgrCard.shown
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 28; height: 28; radius: 14
+                                color: wMgrCard.isLocked ? m3Root.colPrimary : m3Root.colLayer0
+                                border.width: 1; border.color: wMgrCard.isLocked ? m3Root.colPrimary : m3Root.colLayer0Border
+                                Text {
+                                    anchors.centerIn: parent
+                                    font.family: m3Root.iconFontName; font.pixelSize: 14
+                                    text: m3Root.hasSymbols ? (wMgrCard.isLocked ? "lock" : "lock_open") : (wMgrCard.isLocked ? "🔒" : "🔓")
+                                    color: wMgrCard.isLocked ? m3Root.colOnPrimary : m3Root.colOnLayer1
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { const k = wMgrCard.modelData.key; const nextL = !wMgrCard.isLocked; Qt.callLater(() => m3Root.setWidgetLocked(k, nextL)) }
+                                }
+                            }
+                            Rectangle {
+                                visible: wMgrCard.shown
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 28; height: 28; radius: 14
+                                color: wMgrCard.isCt ? m3Root.colPrimary : m3Root.colLayer0
+                                border.width: 1; border.color: wMgrCard.isCt ? m3Root.colPrimary : m3Root.colLayer0Border
+                                Text {
+                                    anchors.centerIn: parent
+                                    font.family: m3Root.iconFontName; font.pixelSize: 14
+                                    text: m3Root.hasSymbols ? (wMgrCard.isCt ? "do_not_touch" : "touch_app") : "👻"
+                                    color: wMgrCard.isCt ? m3Root.colOnPrimary : m3Root.colOnLayer1
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { const k = wMgrCard.modelData.key; const nextC = !wMgrCard.isCt; Qt.callLater(() => m3Root.setWidgetClickThrough(k, nextC)) }
+                                }
+                            }
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter; width: 42; height: 24; radius: 12; color: wMgrCard.shown ? m3Root.colPrimary : m3Root.colLayer0
                                 Rectangle {
-                                    width: 20; height: 20; radius: 10; anchors.verticalCenter: parent.verticalCenter
-                                    x: shown ? 23 : 3; color: shown ? m3Root.colOnPrimary : m3Root.colOnLayer1
+                                    width: 18; height: 18; radius: 9; anchors.verticalCenter: parent.verticalCenter
+                                    x: wMgrCard.shown ? 21 : 3; color: wMgrCard.shown ? m3Root.colOnPrimary : m3Root.colOnLayer1
                                     Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                                 }
                             }
-                        }
-                        MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: { const k = modelData.key; const nextOn = !shown; Qt.callLater(() => m3Root.setWidgetShown(k, nextOn)) }
                         }
                     }
                 }
